@@ -737,11 +737,11 @@ func (c *Core) notify(w http.ResponseWriter, r *http.Request) {
 		Link           string   `json:"link"`
 		RecipientRoles []string `json:"recipient_roles"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Kind != "sync_problem" {
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Kind != quickbooks.ID+".sync_problem" {
 		c.fail(w, http.StatusBadRequest, "unknown_kind")
 		return
 	}
-	n := Notification{Kind: quickbooks.ID + "." + b.Kind, Title: b.Title, Link: b.Link, Roles: b.RecipientRoles}
+	n := Notification{Kind: b.Kind, Title: b.Title, Link: b.Link, Roles: b.RecipientRoles}
 	ids := make([]string, 0, len(c.users))
 	for id := range c.users {
 		ids = append(ids, id)

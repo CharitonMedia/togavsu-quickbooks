@@ -72,23 +72,26 @@ func TestMODQBO20RetryThenFail(t *testing.T) {
 		t.Fatalf("connect %d", r.Code)
 	}
 	inv := s.sentInvoice(s.c.Open, 2, 10000)
-	inv2 := s.sentInvoice(s.c.Open, 4, 10000)
 	s.c.DeliverEvents()
 	s.qb.FailNext(qbo.KindInvoice, unavailable())
 	s.tick()
 	if r := s.invoiceRow(inv); r.State != "pending" || r.Attempts != 1 || r.NextAttemptAt != s.clock.Now().Add(time.Minute).UnixMicro() {
 		t.Fatalf("after one 503 %+v", r)
 	}
+	s.clock.Advance(time.Minute)
+	s.tick()
+	if r := s.invoiceRow(inv); r.State != "synced" {
+		t.Fatalf("retry %+v", r)
+	}
+	inv2 := s.sentInvoice(s.c.Open, 4, 10000)
+	s.c.DeliverEvents()
 	waits := []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour}
 	for i := 0; i < 5; i++ {
 		s.qb.FailNext(qbo.KindInvoice, unavailable())
+		s.tick()
 		if i < 4 {
 			s.clock.Advance(waits[i])
 		}
-		s.tick()
-	}
-	if r := s.invoiceRow(inv); r.State != "synced" {
-		t.Fatalf("retry %+v", r)
 	}
 	if r := s.invoiceRow(inv2); r.State != "failed" || r.Attempts != 5 || r.Code != "503" {
 		t.Fatalf("after five 503s %+v", r)
@@ -346,7 +349,7 @@ func TestMODQBO27Customers(t *testing.T) {
 	vendorMatter, vendor := s.matter("Matter Vendor")
 	s.postTrust(vendorMatter, "deposit", 1000, "Retainer")
 	s.deliver()
-	name := str(t, s.c.Admin.Must(http.StatusOK, "GET", "/api/v1/contacts/"+s.c.ClientContact, nil).JSON, "display_name")
+	name := str(t, s.c.Admin.Must(http.StatusOK, "GET", "/api/v1/contacts/"+s.c.ClientContact, nil).JSON, "full_name")
 	first := s.qb.Get(realmA, qbo.KindCustomer, s.customerID(s.c.ClientContact)).(*qbo.Customer)
 	if first.DisplayName != name || !strings.Contains(first.Notes, "Togavsu contact "+s.c.ClientContact) {
 		t.Fatalf("customer %+v", first)
@@ -384,11 +387,12 @@ func TestMODQBO28WalledMatter(t *testing.T) {
 	s := newConnected(t)
 	m43, wally := s.matter("Estate of Wallace")
 	s.c.Wall(m43, s.c.Attorney)
-	inv43 := s.sentInvoice(m43, 10, 2500)
+	inv43 := s.sentInvoice(m43, 10, 25000)
 	pay43 := s.payment(m43, inv43, "operating", "check", 10000)
 	dep43 := s.postTrust(m43, "deposit", 70000, "Walled retainer, whole description")
 	ids43 := []string{inv43, pay43, dep43, wally, m43}
 	inv42 := s.sentInvoice(s.c.Open, 10, 3000)
+	pay42 := s.payment(s.c.Open, inv42, "operating", "check", 1000)
 	s.deliver()
 
 	// No event for the walled records reaches the module.
@@ -441,6 +445,15 @@ func TestMODQBO28WalledMatter(t *testing.T) {
 			}
 		}
 		for _, who := range []string{coretest.Admin, coretest.Attorney} {
+			if who == coretest.Admin {
+				// The core refuses a matter-scoped context before a nonmember
+				// administrator can open the frame.
+				r := s.c.Admin.Do("POST", "/api/v1/modules/"+id+"/context-tokens", map[string]any{"matter_id": m43})
+				if r.Code != http.StatusNotFound {
+					t.Fatalf("walled context for admin: %d %s", r.Code, r.Body)
+				}
+				continue
+			}
 			r := s.get(who, "/api/matter", s.ctxFor(who, m43))
 			for _, k := range ids43[:3] {
 				if strings.Contains(r.Body, k) {
@@ -449,7 +462,7 @@ func TestMODQBO28WalledMatter(t *testing.T) {
 			}
 		}
 	}
-	screens(2) // the open matter's invoice and its customer
+	screens(2) // the open matter's invoice and payment; customers are not counted
 
 	// Walling the open matter hides its synced invoice at the next reconcile.
 	s.c.Wall(s.c.Open, s.c.Attorney)
@@ -461,10 +474,10 @@ func TestMODQBO28WalledMatter(t *testing.T) {
 
 	// Lifting both walls and pressing Sync now pushes everything.
 	for _, m := range []string{m43, s.c.Open} {
-		s.c.Admin.Must(http.StatusOK, "PUT", "/api/v1/matters/"+m+"/wall", map[string]any{"user_ids": []string{}})
+		s.c.Wall(m)
 	}
 	s.syncNow()
-	for _, r := range []rowState{s.invoiceRow(inv43), s.paymentRow(pay43), s.trustRow(dep43), s.invoiceRow(inv42)} {
+	for _, r := range []rowState{s.invoiceRow(inv43), s.paymentRow(pay43), s.trustRow(dep43), s.invoiceRow(inv42), s.paymentRow(pay42)} {
 		if r.State != "synced" {
 			t.Fatalf("after lifting the walls %+v", r)
 		}

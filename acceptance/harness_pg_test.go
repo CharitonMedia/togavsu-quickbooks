@@ -104,6 +104,7 @@ type suite struct {
 	trust        string            // the trust account
 	clients      map[string]string // matter to client contact
 	clientSecret string
+	expenseType  string
 }
 
 // newSuite installs the module on a fresh core and approves it; QuickBooks is not
@@ -247,10 +248,21 @@ func (s *suite) get(who, path, tok string) coretest.Resp {
 
 // act posts an agent action as JSON through the core's /m/ route as who.
 func (s *suite) act(who, action, tok string, body map[string]string) coretest.Resp {
+	s.t.Helper()
 	if body == nil {
 		body = map[string]string{}
 	}
-	return s.c.As(who).Do("POST", "/m/"+id+"/api/"+action+"?context="+url.QueryEscape(tok), body)
+	// Cookie-authenticated writes need the module-scoped token supplied by a
+	// frame GET, rather than the ordinary session token used for core API calls.
+	if r := s.get(who, "/healthz", tok); r.Code != http.StatusOK {
+		s.t.Fatalf("frame GET: %d %s", r.Code, r.Body)
+	}
+	requests := s.c.Runtime.Requests(id)
+	csrf := requests[len(requests)-1].Header.Get(modulekit.FrameSessionCSRFHeader)
+	if csrf == "" {
+		s.t.Fatal("frame GET did not receive a CSRF token")
+	}
+	return s.c.As(who).Do("POST", "/m/"+id+"/api/"+action+"?context="+url.QueryEscape(tok), body, "X-CSRF-Token", csrf)
 }
 
 func (s *suite) mustAct(who, action string, body map[string]string) {
@@ -324,8 +336,13 @@ func (s *suite) timeEntry(matter string, increments int, rate int64) string {
 // expense records an expense on matter.
 func (s *suite) expense(matter, description string, cents int64, billable bool) string {
 	s.t.Helper()
+	// The core requires an active expense type on every new expense.
+	if s.expenseType == "" {
+		r := s.c.Admin.Must(http.StatusCreated, "POST", "/api/v1/expense-types", map[string]any{"name": "Synthetic QuickBooks expense"})
+		s.expenseType = str(s.t, r.JSON, "id")
+	}
 	r := s.c.Admin.Must(http.StatusCreated, "POST", "/api/v1/expenses", map[string]any{"matter_id": matter,
-		"incurred_on": s.clock.Now().Format(time.DateOnly), "description": description, "amount_cents": cents, "billable": billable})
+		"incurred_on": s.clock.Now().Format(time.DateOnly), "description": description, "amount_cents": cents, "billable": billable, "expense_type_id": s.expenseType})
 	return str(s.t, r.JSON, "id")
 }
 
@@ -393,16 +410,25 @@ func (s *suite) trustAccount() string {
 // postTrust posts a trust ledger entry on matter.
 func (s *suite) postTrust(matter, typ string, cents int64, description string) string {
 	s.t.Helper()
-	r := s.c.Attorney.Must(http.StatusCreated, "POST", "/api/v1/trust-ledger", map[string]any{"trust_account_id": s.trustAccount(),
-		"client_id": s.clientOf(matter), "matter_id": matter, "entry_type": typ, "amount_cents": cents, "method": "check", "description": description})
-	return str(s.t, r.JSON, "id")
+	body := map[string]any{"trust_account_id": s.trustAccount(),
+		"client_id": s.clientOf(matter), "matter_id": matter, "entry_type": typ, "amount_cents": cents, "method": "check", "description": description}
+	if typ == "adjustment" {
+		body["adjustment_direction"] = "credit"
+		if cents < 0 {
+			body["adjustment_direction"] = "debit"
+		}
+	}
+	r := s.c.Attorney.Must(http.StatusCreated, "POST", "/api/v1/trust-ledger", body)
+	entry, _ := r.JSON["entry"].(map[string]any)
+	return str(s.t, entry, "id")
 }
 
 // reverseTrust reverses a trust entry.
 func (s *suite) reverseTrust(entry string) string {
 	s.t.Helper()
 	r := s.c.Attorney.Must(http.StatusCreated, "POST", "/api/v1/trust-ledger/"+entry+"/reversals", map[string]any{"reason": "keyed twice"})
-	return str(s.t, r.JSON, "id")
+	posted, _ := r.JSON["entry"].(map[string]any)
+	return str(s.t, posted, "id")
 }
 
 // payment records a payment on matter, applied to inv when it is set.
@@ -416,7 +442,8 @@ func (s *suite) payment(matter, inv, destination, method string, cents int64) st
 	if destination == "trust" {
 		body["trust_account_id"] = s.trustAccount()
 	}
-	p := str(s.t, s.c.Admin.Must(http.StatusCreated, "POST", "/api/v1/payments", body).JSON, "id")
+	// The attorney is a wall member in the walled-matter fixture; the admin is not.
+	p := str(s.t, s.c.Attorney.Must(http.StatusCreated, "POST", "/api/v1/payments", body).JSON, "id")
 	s.needsRow("payments", p)
 	return p
 }
