@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/CharitonMedia/togavsu-quickbooks/qbo"
+	"github.com/CharitonMedia/togavsu/pkg/modulekit"
 )
 
 //go:embed templates
@@ -38,6 +39,7 @@ type Base struct {
 	Sandbox     bool   `json:"sandbox"`
 	Environment string `json:"environment"`
 	Context     string `json:"-"`
+	CSRF        string `json:"-"`
 	Done        string `json:"-"`
 	Note        string `json:"note,omitempty"`
 }
@@ -47,7 +49,7 @@ func (s *Server) base(ctx context.Context, v Viewer, r *http.Request) Base {
 	if st, err := s.settings(ctx); err == nil {
 		env = st.Environment
 	}
-	return Base{Sandbox: env == "sandbox", Environment: env, Context: v.Token, Done: r.URL.Query().Get("done")}
+	return Base{Sandbox: env == "sandbox", Environment: env, Context: v.Token, CSRF: r.Header.Get(modulekit.FrameSessionCSRFHeader), Done: r.URL.Query().Get("done")}
 }
 
 func (s *Server) page(f dataFunc, name string) http.HandlerFunc {

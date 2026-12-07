@@ -5,4 +5,4 @@
 {{if .Sandbox}}<div class="banner" data-banner="sandbox">Sandbox company: QuickBooks writes go to the Intuit sandbox, not the firm's books.</div>{{end}}
 {{if .Done}}<p class="done">{{.Done}}</p>{{end}}{{end}}
 {{define "foot"}}</body></html>{{end}}
-{{define "ctx"}}<input type="hidden" name="context" value="{{.}}">{{end}}
+{{define "ctx"}}<input type="hidden" name="context" value="{{.Context}}">{{if .CSRF}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}{{end}}

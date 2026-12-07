@@ -706,6 +706,17 @@ func (p *pass) pushInvoice(ctx context.Context, r *Row, inv Invoice) error {
 	if rows, _ := p.s.store.customerRows(ctx, m.ClientContactID); len(rows) > 0 {
 		r.CustomerSyncID.String, r.CustomerSyncID.Valid = rows[0].Key, true
 	}
+	// A core write-off changes the credit memo without changing the invoice
+	// payload. Recheck acknowledged drift before posting that new write-off.
+	if r.SkipReason == stateAcknowledged && inv.WriteOffCents != r.WriteOffCents && r.QBOID != "" && r.SyncToken != "" {
+		tok, err := p.token(ctx, qbo.KindInvoice, r.QBOID)
+		if err != nil {
+			return err
+		}
+		if tok != r.SyncToken {
+			return &qbo.Fault{Code: qbo.CodeStaleToken, Message: "invoice changed before its write-off"}
+		}
+	}
 	if err := p.put(ctx, r, q); err != nil {
 		return err
 	}

@@ -15,10 +15,12 @@ import (
 
 func TestMODQBO06InvoiceLines(t *testing.T) {
 	s := newConnected(t)
-	s.timeEntry(s.c.Open, 8, 30000)
-	s.expense(s.c.Open, "Filing fee", 4500, true)
+	timeID := s.timeEntry(s.c.Open, 8, 30000)
+	expenseID := s.expense(s.c.Open, "Filing fee", 4500, true)
 	inv := s.draft(s.c.Open)
-	s.c.Attorney.Must(http.StatusOK, "PATCH", "/api/v1/invoices/"+inv, map[string]any{"adjustment_cents": -1000, "adjustment_reason": "rounding"})
+	s.c.Attorney.Must(http.StatusOK, "PUT", "/api/v1/invoices/"+inv+"/draft", map[string]any{
+		"lines":            []map[string]string{{"kind": "time", "source_id": timeID}, {"kind": "expense", "source_id": expenseID}},
+		"adjustment_cents": -1000, "adjustment_reason": "rounding"})
 	s.send(inv)
 	s.deliver()
 	r := s.invoiceRow(inv)
@@ -84,7 +86,7 @@ func TestMODQBO08TrustDepositNotIncome(t *testing.T) {
 			t.Fatalf("income account %s moved", acct)
 		}
 	}
-	name := str(t, s.c.Admin.Must(http.StatusOK, "GET", "/api/v1/contacts/"+s.c.ClientContact, nil).JSON, "display_name")
+	name := str(t, s.c.Admin.Must(http.StatusOK, "GET", "/api/v1/contacts/"+s.c.ClientContact, nil).JSON, "full_name")
 	if cu := s.qb.Get(realmA, qbo.KindCustomer, cust).(*qbo.Customer); cu.DisplayName != name {
 		t.Fatalf("customer %+v, contact %q", cu, name)
 	}
@@ -122,7 +124,7 @@ func applied(t *testing.T, s *suite, client, inv, entry, pay string, amount int6
 
 func TestMODQBO10ApplyTrust(t *testing.T) {
 	s := newConnected(t)
-	inv := s.sentInvoice(s.c.Open, 8, 25000)
+	inv := s.sentInvoice(s.c.Open, 8, 250000)
 	s.postTrust(s.c.Open, "deposit", 100000, "Retainer")
 	s.deliver()
 	before := s.qb.InvoiceBalance(realmA, s.invoiceRow(inv).QBOID)
@@ -138,7 +140,7 @@ func TestMODQBO10ApplyTrust(t *testing.T) {
 func TestMODQBO11FlatFeeApply(t *testing.T) {
 	s := newConnected(t)
 	matter, _ := s.matter("Estate of Flatley")
-	s.c.Admin.Must(http.StatusOK, "PATCH", "/api/v1/matters/"+matter, map[string]any{"billing_type": "flat_fee", "flat_fee_cents": 150000})
+	s.c.Admin.Must(http.StatusOK, "PATCH", "/api/v1/matters/"+matter, map[string]any{"billing_type": "flat", "flat_fee_cents": 150000})
 	s.postTrust(matter, "deposit", 150000, "Flat fee deposit")
 	entry, pay := s.applyFlatFee(matter, 150000)
 	s.deliver()
@@ -210,7 +212,8 @@ func TestMODQBO14BelowZeroWithdrawal(t *testing.T) {
 
 func TestMODQBO15OperatingPayment(t *testing.T) {
 	s := newConnected(t)
-	inv := s.sentInvoice(s.c.Open, 8, 5000)
+	// Core rates are hourly; eight six-minute increments make a $400 invoice.
+	inv := s.sentInvoice(s.c.Open, 8, 50000)
 	s.deliver()
 	p1 := s.payment(s.c.Open, inv, "operating", "check", 15000)
 	s.deliver()
@@ -220,7 +223,7 @@ func TestMODQBO15OperatingPayment(t *testing.T) {
 	}
 	// A payment on an invoice not yet synced waits, then posts after it.
 	s.setting(map[string]string{"payment_deposit": "operating_bank"})
-	inv2 := s.sentInvoice(s.c.Open, 4, 6250)
+	inv2 := s.sentInvoice(s.c.Open, 4, 62500)
 	p2 := s.payment(s.c.Open, inv2, "operating", "ach", 25000)
 	s.c.DeliverEvents()
 	s.qb.FailNext(qbo.KindInvoice, unavailable())
@@ -239,7 +242,7 @@ func TestMODQBO15OperatingPayment(t *testing.T) {
 
 func TestMODQBO16ReversedPayment(t *testing.T) {
 	s := newConnected(t)
-	inv := s.sentInvoice(s.c.Open, 6, 5000)
+	inv := s.sentInvoice(s.c.Open, 6, 50000)
 	p := s.payment(s.c.Open, inv, "operating", "check", 30000)
 	s.deliver()
 	s.reversePayment(p)
@@ -263,7 +266,7 @@ func TestMODQBO16ReversedPayment(t *testing.T) {
 
 func TestMODQBO17VoidedInvoice(t *testing.T) {
 	s := newConnected(t)
-	inv := s.sentInvoice(s.c.Open, 12, 5000)
+	inv := s.sentInvoice(s.c.Open, 12, 50000)
 	p := s.payment(s.c.Open, inv, "operating", "check", 20000)
 	s.writeOff(inv, 5000)
 	s.deliver()
@@ -298,7 +301,7 @@ func TestMODQBO17VoidedInvoice(t *testing.T) {
 
 func TestMODQBO18WriteOff(t *testing.T) {
 	s := newConnected(t)
-	inv := s.sentInvoice(s.c.Open, 20, 5000)
+	inv := s.sentInvoice(s.c.Open, 20, 50000)
 	s.deliver()
 	s.writeOff(inv, 12500)
 	s.deliver()

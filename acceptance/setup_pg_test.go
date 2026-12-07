@@ -5,6 +5,7 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,48 @@ import (
 	"github.com/CharitonMedia/togavsu-quickbooks/qbo"
 	"github.com/CharitonMedia/togavsu/pkg/modulekit/coretest"
 )
+
+func TestBrowserFormsUseFrameCSRF(t *testing.T) {
+	s := newSuite(t)
+	tok := s.ctxFor(coretest.Admin, "")
+	var csrf string
+	for _, path := range []string{"/setup", "/books"} {
+		page := s.get(coretest.Admin, path, tok)
+		if page.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, page.Code, page.Body)
+		}
+		forms := regexp.MustCompile(`(?s)<form\b.*?</form>`).FindAllString(page.Body, -1)
+		if len(forms) == 0 {
+			t.Fatalf("%s has no action forms", path)
+		}
+		for _, form := range forms {
+			match := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(form)
+			if len(match) != 2 || !strings.Contains(form, `name="context" value="`+tok+`"`) {
+				t.Fatalf("%s form lacks frame credentials: %s", path, form)
+			}
+			csrf = html.UnescapeString(match[1])
+			if csrf == s.c.Admin.CSRF {
+				t.Fatal("form contains the ordinary session CSRF token")
+			}
+		}
+	}
+	path := "/m/" + id + "/client-secret"
+	for _, invalid := range []string{"", s.c.Admin.CSRF} {
+		form := url.Values{"context": {tok}, "csrf": {invalid}, "client_secret": {s.clientSecret}}
+		r := s.c.Admin.Do("POST", path, form, "X-CSRF-Token", "")
+		if r.Code != http.StatusForbidden || r.JSON["code"] != "csrf_required" {
+			t.Fatalf("invalid frame CSRF: %d %s", r.Code, r.Body)
+		}
+	}
+	form := url.Values{"context": {tok}, "csrf": {csrf}, "client_secret": {s.clientSecret}}
+	if r := s.c.Admin.Do("POST", path, form, "X-CSRF-Token", ""); r.Code != http.StatusSeeOther {
+		t.Fatalf("browser form: %d %s", r.Code, r.Body)
+	}
+	setup := decode[quickbooks.SetupView](t, s.get(coretest.Admin, "/api/setup", tok))
+	if !setup.SecretSet {
+		t.Fatal("browser form did not save the client secret")
+	}
+}
 
 func TestMODQBO01Install(t *testing.T) {
 	s := newSuite(t)
@@ -42,8 +85,14 @@ func TestMODQBO01Install(t *testing.T) {
 	s.c.Install(s.signed)
 	page := s.c.Admin.Must(http.StatusOK, "GET", "/admin?tab=modules", nil)
 	for _, p := range perms {
-		if scope := p.(map[string]any)["scope"].(string); !strings.Contains(page.Body, "<code>"+scope+"</code>") {
-			t.Fatalf("the Modules tab lacks the scope %s", scope)
+		scope := p.(map[string]any)["scope"].(string)
+		label := "<code>" + scope + "</code>"
+		if strings.HasPrefix(scope, "network:") {
+			// The core displays network destinations as host:port, with their own decisions.
+			label = strings.TrimPrefix(scope, "network:")
+		}
+		if !strings.Contains(page.Body, label) || !strings.Contains(page.Body, `name="scope:`+scope+`"`) {
+			t.Fatalf("the Modules tab lacks the label or approval control for %s", scope)
 		}
 	}
 	for _, line := range strings.Split(string(s.files["togavsu-module.yaml"]), "\n") {
@@ -53,7 +102,7 @@ func TestMODQBO01Install(t *testing.T) {
 	}
 
 	s.needs(core02, core06, scopeReasons)
-	if len(perms) != 10 {
+	if len(perms) != 14 {
 		t.Fatalf("%d scopes", len(perms))
 	}
 	// Declining books:read cancels the install and creates nothing.
@@ -246,9 +295,12 @@ func TestMODQBO05Refresh(t *testing.T) {
 		t.Fatal("the rotated refresh token was not stored")
 	}
 	s.qb.RevokeRefresh()
+	afterRefresh := s.clock.Now()
 	s.clock.Set(time.Now().UTC()) // the core signs webhooks with its own clock
 	inv2 := s.sentInvoice(s.c.Open, 2, 10000)
 	s.c.DeliverEvents()
+	// Resume the provider clock before advancing past the rotated token's expiry.
+	s.clock.Set(afterRefresh)
 	s.clock.Advance(2 * time.Hour)
 	s.tick()
 	setup := decode[quickbooks.SetupView](t, s.get(coretest.Admin, "/api/setup", s.ctxFor(coretest.Admin, "")))

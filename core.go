@@ -377,5 +377,5 @@ func (c *core) expense(ctx context.Context, id string) (Expense, error) {
 // notify sends one module notification to every active user holding a role.
 func (c *core) notify(ctx context.Context, title, link string, roles []string) error {
 	return c.do(ctx, http.MethodPost, "/api/v1/notifications", "", map[string]any{
-		"kind": "sync_problem", "title": title, "link": link, "recipient_roles": roles}, nil)
+		"kind": ID + ".sync_problem", "title": title, "link": link, "recipient_roles": roles}, nil)
 }

@@ -312,6 +312,27 @@ func TestMODQBO26Drift(t *testing.T) {
 	}
 }
 
+func TestAcknowledgedInvoiceWriteOffRechecksDrift(t *testing.T) {
+	e := newEnv(t)
+	inv := e.sentInvoice(e.matter, "INV-7602", 10000)
+	e.tick()
+	e.qb.EditAsAccountant(realmA, qbo.KindInvoice, e.invoiceRow(inv).QBOID)
+	e.syncNow()
+	e.mustAct("acknowledge", e.ctxFor(e.accountant, ""), map[string]string{"kind": "invoice", "id": inv})
+	e.core.EditInvoice(inv, func(i *quickbooks.Invoice) { i.WriteOffCents = 1000 })
+	e.tick()
+	if r := e.invoiceRow(inv); r.State != "drift" {
+		t.Fatalf("write-off cleared acknowledged drift: %+v", r)
+	}
+	if n := len(e.entities(qbo.KindCreditMemo)); n != 0 {
+		t.Fatalf("posted %d credit memos before resolving invoice drift", n)
+	}
+	e.mustAct("repush", e.ctxFor(e.accountant, ""), map[string]string{"kind": "invoice", "id": inv})
+	if r := e.invoiceRow(inv); r.State != "synced" || len(e.entities(qbo.KindCreditMemo)) != 1 {
+		t.Fatalf("Re-push did not resolve invoice drift and post its write-off: %+v", r)
+	}
+}
+
 func TestMODQBO27Customers(t *testing.T) {
 	e := newEnv(t)
 	e.core.PostTrust(e.matter, e.trust, "deposit", 1000, "Retainer")

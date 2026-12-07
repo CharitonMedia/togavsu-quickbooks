@@ -1,5 +1,7 @@
 # QuickBooks Sync for Togavsu
 
+This module connects to the Togavsu core and, through HTTPS_PROXY, quickbooks.api.intuit.com, sandbox-quickbooks.api.intuit.com, oauth.platform.intuit.com and developer.api.intuit.com; sign-in opens appcenter.intuit.com in your browser.
+
 A Togavsu module that pushes the firm's money records into QuickBooks Online, one way.
 Togavsu stays the system of record: the module never writes a Togavsu money record, and
 nothing flows back from QuickBooks.

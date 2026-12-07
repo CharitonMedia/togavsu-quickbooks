@@ -12,6 +12,19 @@ container:
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   port: 8080
   events: /events
+network:
+  - host: quickbooks.api.intuit.com
+    port: 443
+    reason: Sync accounting records with QuickBooks Online.
+  - host: sandbox-quickbooks.api.intuit.com
+    port: 443
+    reason: Sync accounting records with the QuickBooks sandbox.
+  - host: oauth.platform.intuit.com
+    port: 443
+    reason: Exchange and refresh QuickBooks sign-in tokens.
+  - host: developer.api.intuit.com
+    port: 443
+    reason: Revoke QuickBooks sign-in tokens when disconnecting.
 permissions:
   - scope: invoices:read
     reason: Read sent invoices and their lines to post them to QuickBooks.
