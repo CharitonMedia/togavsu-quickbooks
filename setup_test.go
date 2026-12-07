@@ -12,6 +12,7 @@ import (
 	quickbooks "github.com/CharitonMedia/togavsu-quickbooks"
 	"github.com/CharitonMedia/togavsu-quickbooks/internal/fakecore"
 	"github.com/CharitonMedia/togavsu-quickbooks/qbo"
+	"github.com/CharitonMedia/togavsu/pkg/modulekit"
 )
 
 func manifest(t *testing.T) string {
@@ -27,8 +28,17 @@ func TestMODQBO01Install(t *testing.T) {
 	e := newUnconnected(t)
 	m := manifest(t)
 	scopes := requestedScopes(t)
-	if len(scopes) != 10 || strings.Count(m, "    reason: ") != 10 {
+	parsed, err := modulekit.ParseManifest([]byte(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scopes) != 10 || len(parsed.Permissions) != 10 {
 		t.Fatalf("scopes %v", scopes)
+	}
+	for _, permission := range parsed.Permissions {
+		if strings.TrimSpace(permission.Reason) == "" {
+			t.Fatalf("permission %s has no reason", permission.Scope)
+		}
 	}
 	for _, field := range []string{"author: Chariton Media", "price: Free", "license: Same as Togavsu", `version: "1.0.0"`} {
 		if !strings.Contains(m, field) {

@@ -158,10 +158,29 @@ func TestMODQBO23NoCoreWrites(t *testing.T) {
 	s := newSuite(t)
 	mod := s.c.Admin.Must(http.StatusOK, "GET", "/api/v1/modules/"+id, nil)
 	perms, _ := mod.JSON["permissions"].([]any)
+	// Network approvals share the permission screen but grant no core write access.
+	wantNetwork := map[string]bool{
+		"network:quickbooks.api.intuit.com:443":         false,
+		"network:sandbox-quickbooks.api.intuit.com:443": false,
+		"network:oauth.platform.intuit.com:443":         false,
+		"network:developer.api.intuit.com:443":          false,
+	}
 	for _, p := range perms {
 		scope := p.(map[string]any)["scope"].(string)
+		if _, ok := wantNetwork[scope]; ok {
+			if wantNetwork[scope] {
+				t.Fatalf("duplicate network approval %s", scope)
+			}
+			wantNetwork[scope] = true
+			continue
+		}
 		if !strings.HasSuffix(scope, ":read") && scope != "notifications:write" && scope != "module_secrets:write" {
 			t.Fatalf("write scope %s", scope)
+		}
+	}
+	for scope, seen := range wantNetwork {
+		if !seen {
+			t.Fatalf("missing network approval %s", scope)
 		}
 	}
 	s.timeEntry(s.c.Open, 2, 10000)

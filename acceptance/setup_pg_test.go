@@ -42,8 +42,14 @@ func TestMODQBO01Install(t *testing.T) {
 	s.c.Install(s.signed)
 	page := s.c.Admin.Must(http.StatusOK, "GET", "/admin?tab=modules", nil)
 	for _, p := range perms {
-		if scope := p.(map[string]any)["scope"].(string); !strings.Contains(page.Body, "<code>"+scope+"</code>") {
-			t.Fatalf("the Modules tab lacks the scope %s", scope)
+		scope := p.(map[string]any)["scope"].(string)
+		label := "<code>" + scope + "</code>"
+		if strings.HasPrefix(scope, "network:") {
+			// The core displays network destinations as host:port, with their own decisions.
+			label = strings.TrimPrefix(scope, "network:")
+		}
+		if !strings.Contains(page.Body, label) || !strings.Contains(page.Body, `name="scope:`+scope+`"`) {
+			t.Fatalf("the Modules tab lacks the label or approval control for %s", scope)
 		}
 	}
 	for _, line := range strings.Split(string(s.files["togavsu-module.yaml"]), "\n") {
@@ -53,7 +59,7 @@ func TestMODQBO01Install(t *testing.T) {
 	}
 
 	s.needs(core02, core06, scopeReasons)
-	if len(perms) != 10 {
+	if len(perms) != 14 {
 		t.Fatalf("%d scopes", len(perms))
 	}
 	// Declining books:read cancels the install and creates nothing.

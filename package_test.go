@@ -72,7 +72,7 @@ func TestPackageSignsAndVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("verify: %v (%s)", err, modulekit.Code(err))
 	}
-	if v.ModuleID != quickbooks.ID || len(ms) != 3 {
+	if v.ModuleID != quickbooks.ID || len(ms) != 4 {
 		t.Fatalf("verified %s with %d migrations", v.ModuleID, len(ms))
 	}
 	pkg, _, err := modulekit.CheckPackage(v.Package)
