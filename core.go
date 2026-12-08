@@ -162,7 +162,9 @@ type Payment struct {
 func (p Payment) NetCents() int64 { return p.AmountCents - p.RefundedCents }
 
 // FullyRefunded reports a payment whose completed refunds return all of it.
-func (p Payment) FullyRefunded() bool { return p.AmountCents > zero64 && p.RefundedCents >= p.AmountCents }
+func (p Payment) FullyRefunded() bool {
+	return p.AmountCents > zero64 && p.RefundedCents >= p.AmountCents
+}
 
 // TrustEntry is a core trust ledger row.
 type TrustEntry struct {
