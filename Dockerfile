@@ -1,5 +1,5 @@
 # QuickBooks Sync module image. Build from the repository root: docker build .
-FROM golang:1.22 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
