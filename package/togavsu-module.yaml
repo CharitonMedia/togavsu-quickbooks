@@ -39,13 +39,13 @@ permissions:
   - scope: matters:read
     reason: Show a matter's sync state on the matter screen.
   - scope: events:read
-    reason: Subscribe to invoice, payment, expense, trust and contact events.
+    reason: Subscribe to invoice, payment, expense, trust, and contact events.
   - scope: books:read
     reason: Read the firm's money records without a viewer, for the background sync and the nightly reconcile.
   - scope: notifications:write
     reason: Tell admins and accountants, by notification and email, when an item fails to sync.
   - scope: module_secrets:write
-    reason: Keep the QuickBooks client secret and sign-in tokens sealed by the core, never in the module's own tables.
+    reason: Keep the QuickBooks client secret and sign-in tokens encrypted by the core, outside the module's own tables.
 widgets:
   - id: sync-status
     title: QuickBooks sync
@@ -109,7 +109,8 @@ help:
         - Completed operating payments become payments; reversals void them. A partial
           refund lowers the payment to what the firm kept, and a full refund voids it.
         - Every trust ledger entry becomes a journal entry between the trust bank account
-          and the client trust liability account. Trust money is never income.
+          and the client trust liability account. A transfer to operating that pays no
+          invoice also credits the earned-from-trust income account.
         - Expenses become purchases only when the admin picks purchases mode.
 
         Records post within seconds of the change, and a nightly reconcile finds anything
@@ -129,11 +130,12 @@ help:
         **Where:** Home > QuickBooks setup. Only an admin can connect.
 
         1. Create an app in the Intuit developer portal and copy its client ID into the
-           module's settings (Admin > Modules and marketplace > QuickBooks Sync > Settings).
+           module's settings (Settings on the QuickBooks Sync card under **Administrative >
+           Modules and marketplace**).
         2. Register the redirect URI the setup tab shows in the Intuit app.
         3. Paste the app's client secret into the **Client secret** field on the setup tab
-           and save. The secret goes to the core's sealed secret store; the tab only shows
-           whether it is set.
+           and save. Togavsu keeps the secret encrypted; the tab only shows whether it is
+           set.
         4. Press **Connect**. Intuit's sign-in opens in its own window. Pick the company and
            approve.
 
@@ -146,8 +148,8 @@ help:
       keywords: [accounts, items, mapping, chart of accounts]
       covers: [/modules/quickbooks/tabs/setup]
       body: |
-        **Where:** Admin > Modules and marketplace > QuickBooks Sync > Settings, checked on
-        Home > QuickBooks setup.
+        **Where:** Settings on the QuickBooks Sync card under **Administrative > Modules and
+        marketplace**, checked on Home > QuickBooks setup.
 
         Each mapping setting holds a QuickBooks account or item Id (all digits) or its exact
         full name. The setup tab shows what each one resolved to and whether its type fits:
@@ -169,11 +171,11 @@ help:
         **Where:** Home > QuickBooks, Exceptions list. Admins and accountants can act.
 
         - **Failed** items show the QuickBooks fault text and the attempts made. Press
-          **Retry** to send one again. Network faults retry on their own on the retry
-          schedule setting first.
-        - **Drift** means someone changed or deleted the entry in QuickBooks. **Re-push**
-          puts Togavsu's version back; **Acknowledge** accepts the QuickBooks version and
-          keeps the item quiet until the Togavsu record changes.
+          **Retry** to send one again. Network faults retry by themselves on the retry
+          schedule before they show here.
+        - **Drift** means someone changed or deleted the entry in QuickBooks. Pick **Re-push**
+          to put Togavsu's version back; if the QuickBooks version should stand,
+          **Acknowledge** keeps it and stays quiet until the Togavsu record changes.
         - **Sync now** runs the full reconcile at once.
 
         New exceptions raise one QuickBooks sync problem notification for admins and
@@ -183,7 +185,8 @@ help:
       keywords: [trust, iolta, liability, transfer]
       covers: [/modules/quickbooks/tabs/books, /modules/quickbooks/tabs/matter]
       body: |
-        Trust money is never income. Every trust ledger entry posts as a journal entry:
+        Every trust ledger entry posts as a journal entry. Only a transfer to operating
+        that pays no invoice reaches an income account:
 
         - **Deposit:** debit the trust bank, credit client trust liability for the client.
         - **Withdrawal or refund:** debit client trust liability, credit the trust bank.
@@ -196,7 +199,8 @@ help:
         - **Reversal:** the original journal entry with every debit and credit swapped.
 
         A trust payment is never posted on its own; its ledger entry posts instead. The
-        nightly reconcile checks each trust account's QuickBooks total against the ledger.
+        nightly reconcile compares each trust account in QuickBooks with the ledger and
+        flags any entry that differs.
         The matter screen's QuickBooks tab (Matter > QuickBooks) shows each record's state.
 events:
   - invoice.*
@@ -281,7 +285,7 @@ settings:
     default: invoice_lines_only
     required: true
   - key: account_client_costs
-    label: Expense or Other Current Asset account for purchases mode
+    label: Expense, Other Expense, Cost of Goods Sold, or Other Current Asset account for purchases mode
     type: string
     default: Client Costs Advanced
   - key: account_expense_paid_from
