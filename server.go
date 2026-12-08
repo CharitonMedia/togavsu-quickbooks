@@ -206,10 +206,25 @@ func (s *Server) refundedPayments(ctx context.Context, matterID string) ([]strin
 func (s *Server) receive(ctx context.Context, ev wire.EventPayload) error {
 	now := s.now().UnixMicro()
 	var customers []*Row
-	if ev.Action == "contact.updated" {
-		var err error
-		if customers, err = s.store.customerRows(ctx, ev.RecordID); err != nil {
-			return err
+	if strings.HasPrefix(ev.Action, "contact.") {
+		// contact.updated names the contact; an address, email or phone event names its
+		// row, whose contact the core tells us.
+		contactID := ev.RecordID
+		if ev.Action != "contact.updated" {
+			var err error
+			contactID, err = s.core.channelContact(ctx, ev.RecordType, ev.RecordID)
+			if isNotFound(err) {
+				contactID, err = "", nil
+			}
+			if err != nil {
+				return err
+			}
+		}
+		if contactID != "" {
+			var err error
+			if customers, err = s.store.customerRows(ctx, contactID); err != nil {
+				return err
+			}
 		}
 	}
 	prefix, _, _ := strings.Cut(ev.Action, ".")
@@ -257,7 +272,7 @@ func (s *Server) receive(ctx context.Context, ev wire.EventPayload) error {
 		err = queue(tExpense)
 	case ev.Action == "trust.entry_posted":
 		err = queue(tTrust)
-	case ev.Action == "contact.updated":
+	case prefix == "contact":
 		for _, r := range customers {
 			if err = queueOn(ctx, tx, tCustomer, r.Key, now); err != nil {
 				break

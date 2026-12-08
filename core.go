@@ -357,6 +357,28 @@ func (c *core) booksContact(ctx context.Context, id string) (BooksContact, error
 	return m, err
 }
 
+// channelPaths are the core's reads for a contact's address, email and phone rows, by the
+// record type their events carry.
+var channelPaths = map[string]string{
+	"contact_address": "/api/v1/contact-addresses/",
+	"contact_email":   "/api/v1/contact-emails/",
+	"contact_phone":   "/api/v1/contact-phones/",
+}
+
+// channelContact is the contact an address, email or phone row belongs to; empty for a
+// record type it doesn't know.
+func (c *core) channelContact(ctx context.Context, recordType, id string) (string, error) {
+	path, ok := channelPaths[recordType]
+	if !ok || id == "" {
+		return "", nil
+	}
+	var v struct {
+		ContactID string `json:"contact_id"`
+	}
+	err := c.do(ctx, http.MethodGet, path+url.PathEscape(id), "", nil, &v)
+	return v.ContactID, err
+}
+
 func (c *core) invoice(ctx context.Context, id string) (Invoice, error) {
 	var v Invoice
 	err := c.do(ctx, http.MethodGet, "/api/v1/invoices/"+url.PathEscape(id), "", nil, &v)
