@@ -341,7 +341,7 @@ func (p *pass) run(ctx context.Context) error {
 		}
 	}
 	for _, j := range p.paymentVoids {
-		if err := p.finish(ctx, j.r, p.voidPayment(ctx, j.r)); err != nil {
+		if err := p.finish(ctx, j.r, p.voidPayment(ctx, j.r, j.p)); err != nil {
 			return err
 		}
 	}
@@ -386,7 +386,7 @@ func (p *pass) one(ctx context.Context, r *Row) error {
 		return p.finish(ctx, r, err)
 	case tPayment:
 		pm, err := p.s.core.payment(ctx, r.Key)
-		if err == nil && pm.Status == "reversed" {
+		if err == nil && (pm.Status == "reversed" || pm.Destination != "trust" && pm.Status == "completed" && pm.FullyRefunded()) {
 			p.paymentVoids = append(p.paymentVoids, voidJob{r: r, p: pm})
 			return nil
 		}
@@ -744,7 +744,7 @@ func (p *pass) paymentsOn(ctx context.Context, inv Invoice) (int64, error) {
 	var n int64
 	for _, pm := range list {
 		if pm.InvoiceID != nil && *pm.InvoiceID == inv.ID && pm.Status == "completed" {
-			n += pm.AmountCents
+			n += pm.NetCents()
 		}
 	}
 	return n, nil
@@ -954,9 +954,12 @@ func (p *pass) pushPayment(ctx context.Context, r *Row, pm Payment) error {
 	return p.put(ctx, r, BuildPayment(pm, cust, date, invoiceQBO, mode, p.refs))
 }
 
-// voidPayment voids a reversed payment's QBO Payment.
-func (p *pass) voidPayment(ctx context.Context, r *Row) error {
+// voidPayment voids a reversed or fully refunded payment's QBO Payment.
+func (p *pass) voidPayment(ctx context.Context, r *Row, pm Payment) error {
 	if r.QBOID == "" {
+		if pm.Status != "reversed" {
+			return &skipErr{reason: "refunded in full before it synced"}
+		}
 		return &skipErr{reason: "reversed before it synced"}
 	}
 	if r.Voided {

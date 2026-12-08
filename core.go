@@ -154,8 +154,15 @@ type Payment struct {
 	InvoiceID       *string   `json:"invoice_id"`
 	TrustAccountID  *string   `json:"trust_account_id"`
 	TrustEntryID    *string   `json:"trust_entry_id"`
+	RefundedCents   int64     `json:"refunded_cents"`
 	Included        Included  `json:"included"`
 }
+
+// NetCents is what stays with the firm after completed refunds (CORE-24).
+func (p Payment) NetCents() int64 { return p.AmountCents - p.RefundedCents }
+
+// FullyRefunded reports a payment whose completed refunds return all of it.
+func (p Payment) FullyRefunded() bool { return p.AmountCents > 0 && p.RefundedCents >= p.AmountCents }
 
 // TrustEntry is a core trust ledger row.
 type TrustEntry struct {

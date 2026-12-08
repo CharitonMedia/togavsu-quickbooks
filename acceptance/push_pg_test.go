@@ -331,3 +331,40 @@ func TestMODQBO18WriteOff(t *testing.T) {
 		t.Fatalf("%d zero payments", zero)
 	}
 }
+
+// A refund on an operating payment (CORE-24) arrives as payment.refunded with record type
+// payment_refund. The module posts the payment's net amount, so the QBO invoice balance
+// keeps matching Togavsu's balance due, and voids the QBO Payment once it is fully refunded.
+func TestPaymentRefundPostsNet(t *testing.T) {
+	s := newConnected(t)
+	inv := s.sentInvoice(s.c.Open, 6, 50000)
+	p := s.payment(s.c.Open, inv, "operating", "check", 30000)
+	s.deliver()
+	pr := s.paymentRow(p)
+	if pr.State != "synced" {
+		t.Fatalf("payment %+v", pr)
+	}
+	s.refund(p, 10000)
+	s.deliver()
+	if strings.Contains(s.logs.String(), "event payment.") {
+		t.Fatalf("refund event refused: %s", s.logs.String())
+	}
+	ent := s.qb.Get(realmA, qbo.KindPayment, pr.QBOID)
+	if ent == nil || int64(ent.(*qbo.Payment).TotalAmt) != 20000 {
+		t.Fatalf("payment after partial refund %+v", ent)
+	}
+	if b := s.qb.InvoiceBalance(realmA, s.invoiceRow(inv).QBOID); int64(b) != cents(s.invoice(inv), "balance_due_cents") {
+		t.Fatalf("balance %v want %d", b, cents(s.invoice(inv), "balance_due_cents"))
+	}
+	s.refund(p, 20000)
+	s.deliver()
+	if !s.qb.Voided(realmA, qbo.KindPayment, pr.QBOID) {
+		t.Fatal("fully refunded payment not voided")
+	}
+	if b := s.qb.InvoiceBalance(realmA, s.invoiceRow(inv).QBOID); int64(b) != cents(s.invoice(inv), "balance_due_cents") {
+		t.Fatalf("balance %v want %d", b, cents(s.invoice(inv), "balance_due_cents"))
+	}
+	if r := s.paymentRow(p); r.State != "synced" {
+		t.Fatalf("payment row %+v", r)
+	}
+}

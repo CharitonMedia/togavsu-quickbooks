@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -178,6 +179,30 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// eventRecord is the record type each event family carries when it names one of the
+// module's records.
+var eventRecord = map[string]string{"invoice": "invoice", "payment": "payment", "expense": "expense"}
+
+// refundedPayments lists, through the books reader, the payments on a matter that carry a
+// completed refund. A refund event names the refund, not its payment; requeueing every
+// refunded payment on the matter is safe because an unchanged payload makes no QBO call.
+func (s *Server) refundedPayments(ctx context.Context, matterID string) ([]string, error) {
+	if matterID == "" {
+		return nil, nil
+	}
+	list, err := listAll[Payment](ctx, s.core, "/api/v1/payments", url.Values{"matter_id": {matterID}}, "")
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, pm := range list {
+		if pm.RefundedCents > zero64 {
+			out = append(out, pm.ID)
+		}
+	}
+	return out, nil
+}
+
 func (s *Server) receive(ctx context.Context, ev wire.EventPayload) error {
 	now := s.now().UnixMicro()
 	var customers []*Row
@@ -185,6 +210,19 @@ func (s *Server) receive(ctx context.Context, ev wire.EventPayload) error {
 		var err error
 		if customers, err = s.store.customerRows(ctx, ev.RecordID); err != nil {
 			return err
+		}
+	}
+	prefix, _, _ := strings.Cut(ev.Action, ".")
+	keys := []string{ev.RecordID}
+	if want := eventRecord[prefix]; want != "" && ev.RecordType != "" && ev.RecordType != want {
+		// Not one of the module's records: a refund (payment_refund) changes its payment,
+		// which the event doesn't name; anything else is recorded and left alone.
+		keys = nil
+		if ev.RecordType == "payment_refund" {
+			var err error
+			if keys, err = s.refundedPayments(ctx, ev.MatterID); err != nil {
+				return err
+			}
 		}
 	}
 	// The event is recorded and its rows queued together, so an event whose queueing
@@ -202,16 +240,23 @@ func (s *Server) receive(ctx context.Context, ev wire.EventPayload) error {
 	if n, _ := res.RowsAffected(); n == zero64 {
 		return nil // delivered before
 	}
-	prefix, _, _ := strings.Cut(ev.Action, ".")
+	queue := func(t *table) error {
+		for _, k := range keys {
+			if err := queueOn(ctx, tx, t, k, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	switch {
 	case prefix == "invoice":
-		err = queueOn(ctx, tx, tInvoice, ev.RecordID, now)
+		err = queue(tInvoice)
 	case prefix == "payment":
-		err = queueOn(ctx, tx, tPayment, ev.RecordID, now)
+		err = queue(tPayment)
 	case prefix == "expense":
-		err = queueOn(ctx, tx, tExpense, ev.RecordID, now)
+		err = queue(tExpense)
 	case ev.Action == "trust.entry_posted":
-		err = queueOn(ctx, tx, tTrust, ev.RecordID, now)
+		err = queue(tTrust)
 	case ev.Action == "contact.updated":
 		for _, r := range customers {
 			if err = queueOn(ctx, tx, tCustomer, r.Key, now); err != nil {
