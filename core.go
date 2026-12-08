@@ -154,7 +154,16 @@ type Payment struct {
 	InvoiceID       *string   `json:"invoice_id"`
 	TrustAccountID  *string   `json:"trust_account_id"`
 	TrustEntryID    *string   `json:"trust_entry_id"`
+	RefundedCents   int64     `json:"refunded_cents"`
 	Included        Included  `json:"included"`
+}
+
+// NetCents is what stays with the firm after completed refunds (CORE-24).
+func (p Payment) NetCents() int64 { return p.AmountCents - p.RefundedCents }
+
+// FullyRefunded reports a payment whose completed refunds return all of it.
+func (p Payment) FullyRefunded() bool {
+	return p.AmountCents > zero64 && p.RefundedCents >= p.AmountCents
 }
 
 // TrustEntry is a core trust ledger row.
@@ -348,6 +357,28 @@ func (c *core) booksContact(ctx context.Context, id string) (BooksContact, error
 	var m BooksContact
 	err := c.do(ctx, http.MethodGet, "/api/v1/books/contacts/"+url.PathEscape(id), "", nil, &m)
 	return m, err
+}
+
+// channelPaths are the core's reads for a contact's address, email and phone rows, by the
+// record type their events carry.
+var channelPaths = map[string]string{
+	"contact_address": "/api/v1/contact-addresses/",
+	"contact_email":   "/api/v1/contact-emails/",
+	"contact_phone":   "/api/v1/contact-phones/",
+}
+
+// channelContact is the contact an address, email or phone row belongs to; empty for a
+// record type it doesn't know.
+func (c *core) channelContact(ctx context.Context, recordType, id string) (string, error) {
+	path, ok := channelPaths[recordType]
+	if !ok || id == "" {
+		return "", nil
+	}
+	var v struct {
+		ContactID string `json:"contact_id"`
+	}
+	err := c.do(ctx, http.MethodGet, path+url.PathEscape(id), "", nil, &v)
+	return v.ContactID, err
 }
 
 func (c *core) invoice(ctx context.Context, id string) (Invoice, error) {

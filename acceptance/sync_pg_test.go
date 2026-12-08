@@ -490,3 +490,28 @@ func TestMODQBO28WalledMatter(t *testing.T) {
 		t.Fatalf("customer %+v", c)
 	}
 }
+
+// A billing address change arrives as contact.address_added or contact.address_updated,
+// naming the address row, not the contact; the customer in QBO still follows it.
+func TestCustomerFollowsAddressChange(t *testing.T) {
+	s := newConnected(t)
+	s.postTrust(s.c.Open, "deposit", 1000, "Retainer")
+	s.deliver()
+	cust := s.customerID(s.c.ClientContact)
+	addr := str(t, s.c.Admin.Must(http.StatusCreated, "POST", "/api/v1/contact-addresses", map[string]any{"contact_id": s.c.ClientContact,
+		"label": "billing", "primary": true, "line1": "12 Testwell Road", "city": "Testcounty", "region": "MO", "postal_code": "63501", "country": "US"}).JSON, "id")
+	s.deliver()
+	c := s.qb.Get(realmA, qbo.KindCustomer, cust).(*qbo.Customer)
+	if c.BillAddr == nil || c.BillAddr.Line1 != "12 Testwell Road" {
+		t.Fatalf("after contact.address_added %+v", c.BillAddr)
+	}
+	s.c.Admin.Must(http.StatusOK, "PATCH", "/api/v1/contact-addresses/"+addr, map[string]any{"line1": "14 Testwell Road"})
+	s.deliver()
+	c = s.qb.Get(realmA, qbo.KindCustomer, cust).(*qbo.Customer)
+	if c.BillAddr == nil || c.BillAddr.Line1 != "14 Testwell Road" {
+		t.Fatalf("after contact.address_updated %+v", c.BillAddr)
+	}
+	if strings.Contains(s.logs.String(), "event contact.") {
+		t.Fatalf("contact event refused: %s", s.logs.String())
+	}
+}

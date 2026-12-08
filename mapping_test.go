@@ -80,6 +80,17 @@ func TestBuildPaymentModes(t *testing.T) {
 	if got := BuildPayment(p, "58", "2026-03-02", "", "undeposited_funds", r); got.PaymentMethodRef != nil {
 		t.Fatal("a method the company lacks was sent")
 	}
+	p.RefundedCents = 1500
+	if got := BuildPayment(p, "58", "2026-03-02", "130", "undeposited_funds", r); got.TotalAmt != 3500 || got.Line[0].Amount != 3500 {
+		t.Fatalf("a partly refunded payment posts %v, want its net 35.00", got.TotalAmt)
+	}
+	if p.FullyRefunded() {
+		t.Fatal("partly refunded payment reads as fully refunded")
+	}
+	p.RefundedCents = 5000
+	if !p.FullyRefunded() {
+		t.Fatal("fully refunded payment not seen")
+	}
 }
 
 func lines(ls []qbo.Line) []string {
