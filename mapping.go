@@ -172,7 +172,9 @@ var methodNames = map[string]string{"cash": "Cash", "check": "Check", "card": "C
 
 // BuildPayment is an operating payment. invoiceQBO is empty for an unapplied payment.
 func BuildPayment(p Payment, customerID, date, invoiceQBO, depositMode string, r Refs) *qbo.Payment {
-	out := &qbo.Payment{CustomerRef: qbo.RefVal{Value: customerID}, TotalAmt: qbo.Money(p.AmountCents), TxnDate: date,
+	// A partly refunded payment posts what the firm kept, so the QBO invoice balance
+	// matches Togavsu's balance due; a fully refunded one is voided instead.
+	out := &qbo.Payment{CustomerRef: qbo.RefVal{Value: customerID}, TotalAmt: qbo.Money(p.NetCents()), TxnDate: date,
 		PrivateNote: Marker("payment", p.ID)}
 	ref := p.ReferenceNumber
 	if n := limits().PaymentRefChars; len([]rune(ref)) > n {
@@ -191,7 +193,7 @@ func BuildPayment(p Payment, customerID, date, invoiceQBO, depositMode string, r
 	ar := acctRef(dep)
 	out.DepositToAccountRef = &ar
 	if invoiceQBO != "" {
-		out.Line = []qbo.Line{{Amount: qbo.Money(p.AmountCents), LinkedTxn: []qbo.LinkedTxn{{TxnID: invoiceQBO, TxnType: "Invoice"}}}}
+		out.Line = []qbo.Line{{Amount: qbo.Money(p.NetCents()), LinkedTxn: []qbo.LinkedTxn{{TxnID: invoiceQBO, TxnType: "Invoice"}}}}
 	}
 	return out
 }

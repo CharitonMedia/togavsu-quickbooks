@@ -103,9 +103,11 @@ help:
 
         What posts:
 
-        - Billed contacts become QuickBooks customers.
+        - Billed contacts become QuickBooks customers, and follow later changes to the
+          client's name, billing address, email and phone.
         - Sent invoices become invoices; write-offs become credit memos.
-        - Completed operating payments become payments; reversals void them.
+        - Completed operating payments become payments; reversals void them. A partial
+          refund lowers the payment to what the firm kept, and a full refund voids it.
         - Every trust ledger entry becomes a journal entry between the trust bank account
           and the client trust liability account. A transfer to operating that pays no
           invoice also credits the earned-from-trust income account.
@@ -206,6 +208,13 @@ events:
   - expense.*
   - trust.entry_posted
   - contact.updated
+  - contact.address_added
+  - contact.address_updated
+  - contact.email_added
+  - contact.email_updated
+  - contact.phone_added
+  - contact.phone_updated
+  - contact.phone_changed
 data:
   extends:
     - name: invoice_sync

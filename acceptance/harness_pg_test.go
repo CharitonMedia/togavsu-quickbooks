@@ -685,3 +685,10 @@ func cents(m map[string]any, k string) int64 {
 func unavailable() *qbo.Fault {
 	return &qbo.Fault{HTTPStatus: 503, Code: "503", Message: "unavailable", Retryable: true}
 }
+
+// refund records a completed refund on a payment as the admin (CORE-24).
+func (s *suite) refund(p string, cents int64) {
+	s.t.Helper()
+	s.c.Admin.Must(http.StatusCreated, "POST", "/api/v1/payments/"+p+"/refunds", map[string]any{"amount_cents": cents,
+		"reason": "client overpaid", "status": "completed"})
+}
