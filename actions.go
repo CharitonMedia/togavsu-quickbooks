@@ -13,7 +13,9 @@ import (
 // action is one thing a person or agent can do. Each one is a form post from the frame
 // and a JSON endpoint under /api/, both verified by the context token.
 type action struct {
-	path    string
+	path string
+	// op is the operationId in openapi.json; the core names the agent tool after it.
+	op      string
 	summary string
 	tab     string
 	roles   []string
@@ -22,15 +24,15 @@ type action struct {
 }
 
 var actions = []action{
-	{"retry", "Retry a failed row now", "books", moneyRoles, []string{"kind", "id"}, (*Server).actRetry},
-	{"repush", "Re-push Togavsu's version over a drift row", "books", moneyRoles, []string{"kind", "id"}, (*Server).actRepush},
-	{"acknowledge", "Keep a drift row quiet until the Togavsu record changes", "books", moneyRoles, []string{"kind", "id"}, (*Server).actAcknowledge},
-	{"sync-now", "Run the reconcile now", "books", moneyRoles, nil, (*Server).actSyncNow},
-	{"disconnect", "Disconnect QuickBooks (revokes the sign-in; sync rows stay)", "setup", []string{"admin"}, nil, (*Server).actDisconnect},
-	{"create-missing", "Create the default accounts and items QuickBooks lacks (never a bank)", "setup", []string{"admin"}, nil, (*Server).actCreateMissing},
-	{"trust-bank-map", "Map a Togavsu trust account to a QuickBooks bank (empty clears it)", "setup", []string{"admin"}, []string{"trust_account_id", "qbo_account"}, (*Server).actTrustBankMap},
-	{"client-secret", "Store the Intuit app's client secret in the core secret store", "setup", []string{"admin"}, []string{"client_secret"}, (*Server).actClientSecret},
-	{"reset", "Clear the five sync tables (keeps the sync log); needs confirm=RESET", "setup", []string{"admin"}, []string{"confirm"}, (*Server).actReset},
+	{"retry", "retryRow", "Retry a failed row now", "books", moneyRoles, []string{"kind", "id"}, (*Server).actRetry},
+	{"repush", "repushRow", "Re-push Togavsu's version over a drift row", "books", moneyRoles, []string{"kind", "id"}, (*Server).actRepush},
+	{"acknowledge", "acknowledgeRow", "Keep a drift row quiet until the Togavsu record changes", "books", moneyRoles, []string{"kind", "id"}, (*Server).actAcknowledge},
+	{"sync-now", "syncNow", "Run the reconcile now", "books", moneyRoles, nil, (*Server).actSyncNow},
+	{"disconnect", "disconnect", "Disconnect QuickBooks (revokes the sign-in; sync rows stay)", "setup", []string{"admin"}, nil, (*Server).actDisconnect},
+	{"create-missing", "createMissing", "Create the default accounts and items QuickBooks lacks (never a bank)", "setup", []string{"admin"}, nil, (*Server).actCreateMissing},
+	{"trust-bank-map", "setTrustBankMap", "Map a Togavsu trust account to a QuickBooks bank (empty clears it)", "setup", []string{"admin"}, []string{"trust_account_id", "qbo_account"}, (*Server).actTrustBankMap},
+	{"client-secret", "setClientSecret", "Store the Intuit app's client secret in the core secret store", "setup", []string{"admin"}, []string{"client_secret"}, (*Server).actClientSecret},
+	{"reset", "resetSync", "Clear the five sync tables (keeps the sync log); needs confirm=RESET", "setup", []string{"admin"}, []string{"confirm"}, (*Server).actReset},
 }
 
 // actionRow finds the row a person names. Only rows whose record the books reader
@@ -268,33 +270,77 @@ func (s *Server) apiAction(a action) http.HandlerFunc {
 	}
 }
 
-// openapi describes the agent endpoints.
+// read is one screen's data as a JSON endpoint under /api/.
+type read struct {
+	path    string
+	op      string
+	summary string
+	query   []queryParam
+	data    dataFunc
+}
+
+type queryParam struct{ name, about string }
+
+// reads lists the screens' data endpoints. The screens and these endpoints share each
+// data function, so a bot reads what a person sees.
+func (s *Server) reads() []read {
+	return []read{
+		{"status", "getStatus", "Sync counts and connection state (admin, accountant)", nil, s.widgetData},
+		{"books", "getBooks", "Exceptions and the books view (admin, accountant)", []queryParam{
+			{"status", "Which rows to list: exceptions (the default), synced, pending, failed, drift or skipped"},
+			{"month", "The month for the books table, as YYYY-MM; the current month when left out"},
+		}, s.booksData},
+		{"setup", "getSetup", "Connection, mapping checks, chart of accounts, the trust bank map and, for an admin, a one-use connect_url", nil, s.setupData},
+		{"matter", "getMatter", "One matter's records with their QuickBooks state (admin, attorney, staff)", []queryParam{
+			{"matter_id", "The matter; a context token made for a matter names it already"},
+		}, s.matterData},
+	}
+}
+
+// paramAbout says in plain words what an action's field holds.
+var paramAbout = map[string]string{
+	"kind":             "The row's kind: customer, invoice, payment, trust_entry or expense",
+	"id":               "The Togavsu record id (the contact id for a customer)",
+	"trust_account_id": "The Togavsu trust account",
+	"qbo_account":      "The QuickBooks bank account; an empty string clears the map so the default trust bank is used",
+	"client_secret":    "The Intuit app's client secret",
+	"confirm":          "Must be RESET",
+}
+
+// openapi describes the agent endpoints. Every operation has an operationId: the core
+// turns each one into an agent tool named after it.
 func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
 	paths := map[string]any{}
 	ctxParam := map[string]any{"name": "X-Togavsu-Context-Token", "in": "header", "required": true, "schema": map[string]string{"type": "string"}}
-	for _, g := range []struct{ path, summary string }{
-		{"/api/status", "Sync counts and connection state (admin, accountant)"},
-		{"/api/books", "Exceptions and the books view; query status (synced, pending, exceptions, failed, drift, skipped) and month (YYYY-MM)"},
-		{"/api/setup", "Connection, mapping checks, chart of accounts and the trust bank map"},
-		{"/api/matter", "One matter's records with their QuickBooks state; query matter_id"},
-	} {
-		paths[g.path] = map[string]any{"get": map[string]any{"summary": g.summary, "parameters": []any{ctxParam},
-			"responses": map[string]any{"200": map[string]string{"description": "OK"}, "404": map[string]string{"description": "Not for this viewer"}}}}
+	errBody := map[string]any{"application/json": map[string]any{"schema": map[string]any{"type": "object",
+		"properties": map[string]any{"error": map[string]string{"type": "string"}}}}}
+	errResp := func(d string) map[string]any { return map[string]any{"description": d, "content": errBody} }
+	for _, rd := range s.reads() {
+		params := []any{ctxParam}
+		for _, q := range rd.query {
+			params = append(params, map[string]any{"name": q.name, "in": "query", "required": false, "description": q.about,
+				"schema": map[string]string{"type": "string"}})
+		}
+		paths["/api/"+rd.path] = map[string]any{"get": map[string]any{"operationId": rd.op, "summary": rd.summary, "parameters": params,
+			"responses": map[string]any{"200": map[string]string{"description": "OK"}, "401": errResp("No valid context token"),
+				"404": errResp("Not for this viewer")}}}
 	}
 	for _, a := range actions {
 		props := map[string]any{}
 		for _, p := range a.params {
-			props[p] = map[string]string{"type": "string"}
+			props[p] = map[string]string{"type": "string", "description": paramAbout[p]}
 		}
 		schema := map[string]any{"type": "object", "properties": props}
 		if len(a.params) > 0 {
 			schema["required"] = a.params
 		}
 		paths["/api/"+a.path] = map[string]any{"post": map[string]any{
-			"summary": a.summary + " (" + strings.Join(a.roles, ", ") + ")", "parameters": []any{ctxParam},
+			"operationId": a.op, "summary": a.summary + " (" + strings.Join(a.roles, ", ") + ")", "parameters": []any{ctxParam},
 			"requestBody": map[string]any{"content": map[string]any{"application/json": map[string]any{
 				"schema": schema}}},
-			"responses": map[string]any{"200": map[string]string{"description": "Done"}, "403": map[string]string{"description": "Role not allowed"}},
+			"responses": map[string]any{"200": map[string]string{"description": "Done"}, "400": errResp("A field is missing or wrong"),
+				"401": errResp("No valid context token"), "403": errResp("Role not allowed"), "404": errResp("Not for this viewer"),
+				"409": errResp("The row is not in a state this action takes")},
 		}}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

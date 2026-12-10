@@ -74,10 +74,9 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /books", s.page(s.booksData, "books"))
 	m.HandleFunc("GET /setup", s.page(s.setupData, "setup"))
 	m.HandleFunc("GET /matter", s.page(s.matterData, "matter"))
-	m.HandleFunc("GET /api/status", s.api(s.widgetData))
-	m.HandleFunc("GET /api/books", s.api(s.booksData))
-	m.HandleFunc("GET /api/setup", s.api(s.setupData))
-	m.HandleFunc("GET /api/matter", s.api(s.matterData))
+	for _, rd := range s.reads() {
+		m.HandleFunc("GET /api/"+rd.path, s.api(rd.data))
+	}
 	for _, a := range actions {
 		m.HandleFunc("POST /"+a.path, s.formAction(a))
 		m.HandleFunc("POST /api/"+a.path, s.apiAction(a))
