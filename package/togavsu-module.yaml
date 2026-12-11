@@ -213,13 +213,13 @@ help:
         - Status, books and setup are for admins and accountants. Matter is for admins, attorneys and staff.
         - Retry, repush, acknowledge and sync-now are for admins and accountants. Disconnect, create-missing, trust-bank-map, client-secret and reset are admin only.
         - The books read takes `status` (`exceptions` by default, or `synced`, `pending`, `failed`, `drift` or `skipped`) and `month` as `YYYY-MM`; leaving out `month` uses the current month.
-        - The matter read takes an optional `matter_id`; a context token made for a matter supplies it.
-        - The setup read can return a one-use `connect_url` for an admin to open in a browser, since connecting needs a person at Intuit's sign-in page.
+        - The matter read needs a matter: request the context token with `matter_id`, or pass `?matter_id=<id>` with a token made without one. A token made for a matter wins over the query.
+        - The setup read can return a one-use `connect_url`, a path under `/m/quickbooks/`, for an admin to open in a browser, since connecting needs a person at Intuit's sign-in page.
         - Retry, repush and acknowledge require `kind` and `id`. Retry is for a failed row; repush and acknowledge are for a drift row.
         - For row actions, `kind` is customer, invoice, payment, trust_entry or expense, and `id` is the Togavsu record id (contact id for a customer).
-        - Disconnect revokes the QuickBooks sign-in and keeps sync rows.
+        - Disconnect removes the module's saved QuickBooks sign-in, asks Intuit to revoke it, and keeps sync rows.
         - Create-missing creates missing default accounts and items, never a bank.
-        - Trust-bank-map requires `trust_account_id` and `qbo_account`; an empty `qbo_account` clears the map and uses the default trust bank.
+        - Trust-bank-map takes `trust_account_id` and `qbo_account`; a missing or empty `qbo_account` clears the map and uses the default trust bank.
         - Client-secret requires `client_secret` and stores it in the core secret store.
         - Reset requires `confirm` set to `RESET`; it clears the five sync tables and keeps the sync log.
 events:
