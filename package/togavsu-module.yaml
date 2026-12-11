@@ -116,12 +116,8 @@ help:
         Records post within seconds of the change, and a nightly reconcile finds anything
         that was missed.
 
-        **Agent endpoints:** every action on these screens is also a JSON endpoint under
-        `/m/quickbooks/api/` (status, books, setup, matter, retry, repush, acknowledge,
-        sync-now, disconnect, create-missing, trust-bank-map, client-secret, reset), called
-        with a context token. Connecting needs a person at Intuit's sign-in page, so the
-        setup endpoint returns a one-use `connect_url` for an admin to open in a browser.
-        The OpenAPI document is at `/m/quickbooks/api/openapi.json`.
+        **Agent endpoints:** see the **Agent endpoints** page for the JSON API, context
+        tokens and the OpenAPI document.
     - id: connect
       title: Connecting QuickBooks
       keywords: [connect, oauth, sandbox, intuit]
@@ -202,6 +198,30 @@ help:
         nightly reconcile compares each trust account in QuickBooks with the ledger and
         flags any entry that differs.
         The matter screen's QuickBooks tab (Matter > QuickBooks) shows each record's state.
+    - id: agents
+      title: Agent endpoints
+      keywords: [api, agent, openapi]
+      covers: []
+      body: |
+        The operations below are JSON endpoints under `/m/quickbooks/api/`. The OpenAPI document is at `/m/quickbooks/api/openapi.json`.
+
+        Reads: GET status, books, setup and matter.
+        Actions: POST retry, repush, acknowledge, sync-now, disconnect, create-missing, trust-bank-map, client-secret and reset.
+
+        To call them, post `{}` to `POST /api/v1/modules/quickbooks/context-tokens` with a signed-in user's bearer token (scope `modules:read`), then send the returned `token` in the `X-Togavsu-Context-Token` header.
+
+        - Status, books and setup are for admins and accountants. Matter is for admins, attorneys and staff.
+        - Retry, repush, acknowledge and sync-now are for admins and accountants. Disconnect, create-missing, trust-bank-map, client-secret and reset are admin only.
+        - The books read takes `status` (`exceptions` by default, or `synced`, `pending`, `failed`, `drift` or `skipped`) and `month` as `YYYY-MM`; leaving out `month` uses the current month.
+        - The matter read takes an optional `matter_id`; a context token made for a matter supplies it.
+        - The setup read can return a one-use `connect_url` for an admin to open in a browser, since connecting needs a person at Intuit's sign-in page.
+        - Retry, repush and acknowledge require `kind` and `id`. Retry is for a failed row; repush and acknowledge are for a drift row.
+        - For row actions, `kind` is customer, invoice, payment, trust_entry or expense, and `id` is the Togavsu record id (contact id for a customer).
+        - Disconnect revokes the QuickBooks sign-in and keeps sync rows.
+        - Create-missing creates missing default accounts and items, never a bank.
+        - Trust-bank-map requires `trust_account_id` and `qbo_account`; an empty `qbo_account` clears the map and uses the default trust bank.
+        - Client-secret requires `client_secret` and stores it in the core secret store.
+        - Reset requires `confirm` set to `RESET`; it clears the five sync tables and keeps the sync log.
 events:
   - invoice.*
   - payment.*
