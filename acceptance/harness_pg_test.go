@@ -412,6 +412,10 @@ func (s *suite) postTrust(matter, typ string, cents int64, description string) s
 	s.t.Helper()
 	body := map[string]any{"trust_account_id": s.trustAccount(),
 		"client_id": s.clientOf(matter), "matter_id": matter, "entry_type": typ, "amount_cents": cents, "method": "check", "description": description}
+	// The core needs the check number on a withdrawal or refund paid by check.
+	if typ == "withdrawal" || typ == "refund" {
+		body["check_number"] = "1001"
+	}
 	if typ == "adjustment" {
 		body["adjustment_direction"] = "credit"
 		if cents < 0 {
@@ -442,7 +446,6 @@ func (s *suite) payment(matter, inv, destination, method string, cents int64) st
 	if destination == "trust" {
 		body["trust_account_id"] = s.trustAccount()
 	}
-	// The attorney is a wall member in the walled-matter fixture; the admin is not.
 	p := str(s.t, s.c.Attorney.Must(http.StatusCreated, "POST", "/api/v1/payments", body).JSON, "id")
 	s.needsRow("payments", p)
 	return p

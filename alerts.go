@@ -52,8 +52,8 @@ func (s *Server) reconnectReminder(ctx context.Context) error {
 
 // alertFailures sends one sync_problem notification to admins and accountants when new
 // exceptions appeared since the last one, at most once per alert interval. Each
-// exception is confirmed through the books reader first, so a walled record never
-// reaches an alert.
+// exception is confirmed through the books reader first, so a record it no longer
+// returns never reaches an alert.
 func (s *Server) alertFailures(ctx context.Context, st Settings) error {
 	var last sql.NullInt64
 	if err := s.c.DB.QueryRowContext(ctx, `SELECT max(at) FROM alerts_sent WHERE kind = 'failures'`).Scan(&last); err != nil {

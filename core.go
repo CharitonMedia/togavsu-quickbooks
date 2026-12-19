@@ -27,8 +27,7 @@ func (e *CoreError) Error() string {
 	return fmt.Sprintf("core %s: %d %s", e.Path, e.Status, e.Code)
 }
 
-// isNotFound reports a core not_found. For a books reader call it means the record is on
-// a walled matter (core money records are never deleted).
+// isNotFound reports a core not_found: the books reader no longer returns the record.
 func isNotFound(err error) bool {
 	var ce *CoreError
 	return errors.As(err, &ce) && ce.Status == http.StatusNotFound
