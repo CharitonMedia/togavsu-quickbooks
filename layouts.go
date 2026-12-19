@@ -2,11 +2,13 @@ package quickbooks
 
 import (
 	"bytes"
+	"context"
 	"html/template"
 	"net/http"
 	"net/url"
 	"sync"
 
+	"github.com/CharitonMedia/togavsu-quickbooks/internal/wire"
 	"github.com/CharitonMedia/togavsu/pkg/modulekit"
 )
 
@@ -44,12 +46,68 @@ func (l *screenLayout) Editing() bool { return l.live && l.v.Editing }
 func (b Base) layoutOf() *screenLayout { return b.Layout }
 
 func (s *Server) layoutClient() modulekit.LayoutClient {
-	return modulekit.LayoutClient{Core: s.c.Core, Token: s.c.Token, Module: ID, HTTP: s.c.HTTP}
+	hc := http.Client{}
+	if s.c.HTTP != nil {
+		hc = *s.c.HTTP
+	}
+	hc.Transport = idempotencyTransport{base: hc.Transport}
+	return modulekit.LayoutClient{Core: s.c.Core, Token: s.c.Token, Module: ID, HTTP: &hc}
+}
+
+// idempotencyKey carries an agent's Idempotency-Key from a layout endpoint to the core.
+type idempotencyKey struct{}
+
+// idempotencyTransport sends the caller's Idempotency-Key, when the request's context
+// holds one, with each layout call, so an agent that retries a change gets the core's
+// first answer back and the change is made once.
+type idempotencyTransport struct{ base http.RoundTripper }
+
+func (t idempotencyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	base := t.base
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	if key, _ := req.Context().Value(idempotencyKey{}).(string); key != "" {
+		req = req.Clone(req.Context())
+		req.Header.Set("Idempotency-Key", key)
+	}
+	return base.RoundTrip(req)
 }
 
 // layoutRoutes mounts the setup bar's and Customize buttons' forms (modulekit).
 func (s *Server) layoutRoutes(m *http.ServeMux) {
-	m.Handle("/layout/", modulekit.LayoutFormHandler(s.layoutClient()))
+	m.Handle("/layout/", s.layoutForms(modulekit.LayoutFormHandler(s.layoutClient())))
+}
+
+// layoutForms checks a layout form's viewer before the kit makes the change: the core
+// must verify the context token, and every token the request carries (header, address
+// and form field) must be that one, so the change is checked and made as one person.
+// The kit then makes the change and sends the frame back with that token.
+func (s *Server) layoutForms(kit http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			kit.ServeHTTP(w, r)
+			return
+		}
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "the form could not be read", http.StatusBadRequest)
+			return
+		}
+		v, err := s.viewer(r)
+		if err != nil {
+			status, msg := viewerErrStatus(err)
+			http.Error(w, msg, status)
+			return
+		}
+		for _, tok := range []string{r.Header.Get(wire.ContextHeader), r.URL.Query().Get(modulekit.ContextParam), r.PostForm.Get(modulekit.ContextParam)} {
+			if tok != "" && tok != v.Token {
+				http.Error(w, "the form's context token is not the one this request was checked with", http.StatusForbidden)
+				return
+			}
+		}
+		r.PostForm.Set(modulekit.ContextParam, v.Token)
+		kit.ServeHTTP(w, r)
+	})
 }
 
 // withLayout gives a screen's data its layout. Panels the screen doesn't draw for this
@@ -91,11 +149,14 @@ func (s *Server) withLayout(r *http.Request, v Viewer, data any) any {
 func (s *Server) layoutFor(r *http.Request, v Viewer, page string, drop ...string) *screenLayout {
 	l := &screenLayout{}
 	if v.Token != "" && s.c.Token != "" {
-		r2 := r.Clone(r.Context())
+		// Only the layout read waits at most layoutWait; the screen's data is read already.
+		ctx, cancel := context.WithTimeout(r.Context(), layoutWait)
+		defer cancel()
+		r2 := r.Clone(ctx)
 		q := r.URL.Query()
-		if q.Get(modulekit.ContextParam) == "" {
-			q.Set(modulekit.ContextParam, v.Token)
-		}
+		// The kit reads the token from the address. It must be the token the screen
+		// verified (v.Token, header first), never another one the address carries.
+		q.Set(modulekit.ContextParam, v.Token)
 		// The return address keeps the screen's state (status, month, matter_id) but
 		// not the last action's notice, so a layout change doesn't show it again.
 		q.Del("done")
@@ -180,8 +241,8 @@ var drawPanelsFn func(d any, screen string) (template.HTML, error)
 
 func init() { drawPanelsFn = drawPanels }
 
-// drawPanels draws a screen's panels: the main column, the side column when it has
-// panels, and in Customize the hidden panels' list. Each panel's body is the template
+// drawPanels draws a screen's panels: the main column (empty when only the side has
+// panels), the side column when it has panels, and in Customize the hidden panels' list. Each panel's body is the template
 // "<screen>.<panel>" run on the screen's data.
 func drawPanels(d any, screen string) (template.HTML, error) {
 	h, ok := d.(interface{ layoutOf() *screenLayout })
@@ -200,7 +261,9 @@ func drawPanels(d any, screen string) (template.HTML, error) {
 		class  string
 		panels []modulekit.LayoutPanel
 	}{{"matter-main", main}, {"matter-side", side}} {
-		if len(col.panels) == zero {
+		// The main column is drawn even with no panels when the side has some, so the
+		// grid keeps the side panels in the side column.
+		if len(col.panels) == zero && (col.class != "matter-main" || len(side) == zero) {
 			continue
 		}
 		b.WriteString(`<div class="` + col.class + `">`)

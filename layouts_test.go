@@ -13,7 +13,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/CharitonMedia/togavsu-quickbooks/internal/wire"
 	"github.com/CharitonMedia/togavsu/pkg/modulekit"
 )
 
@@ -118,6 +120,9 @@ type fakeLayoutCore struct {
 	refuse   int
 	problem  string
 	writeAck bool
+	verify   int
+	side     map[string]bool
+	keys     []string
 }
 
 func (f *fakeLayoutCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -129,11 +134,16 @@ func (f *fakeLayoutCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/api/v1/modules/"+ID+"/context-tokens/verify" {
+		if f.verify != zero {
+			http.Error(w, `{"code":"internal"}`, f.verify)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"viewer_user_id":"user-staff","roles":["staff"]}`))
 		return
 	}
 	raw, _ := io.ReadAll(r.Body)
+	f.keys = append(f.keys, r.Header.Get("Idempotency-Key"))
 	f.calls = append(f.calls, r.Method+" "+r.URL.Path)
 	f.bodies = append(f.bodies, string(raw))
 	if f.refuse != zero {
@@ -151,6 +161,8 @@ func (f *fakeLayoutCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch op {
 		case modulekit.PanelHide:
 			f.hidden[panel] = true
+		case modulekit.PanelSide:
+			f.side[panel] = true
 		case modulekit.PanelUp:
 			var out []string
 			for _, id := range f.order {
@@ -177,7 +189,11 @@ func (f *fakeLayoutCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a := modulekit.LayoutArrangement{Page: modulekit.LayoutPageID(ID, "books"), Title: "QuickBooks", SetupLimit: suffixChars, CanSave: true,
 		Options: []modulekit.LayoutSetup{{ID: modulekit.LayoutStandard, Name: "Standard layout"}}}
 	for i, id := range f.order {
-		a.Panels = append(a.Panels, modulekit.LayoutPanel{ID: id, Title: id, Column: "main", Hidden: f.hidden[id], Order: i})
+		col := "main"
+		if f.side[id] {
+			col = "side"
+		}
+		a.Panels = append(a.Panels, modulekit.LayoutPanel{ID: id, Title: id, Column: col, Side: f.side[id], Hidden: f.hidden[id], Order: i})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(a)
@@ -186,7 +202,7 @@ func (f *fakeLayoutCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // newLayoutCore starts a fake core for the books page and a module that uses it.
 func newLayoutCore(t *testing.T) (*fakeLayoutCore, *Server) {
 	t.Helper()
-	fc := &fakeLayoutCore{module: fakeToken(t), viewer: fakeToken(t), order: []string{"status", "filter", "rows", "books"}, hidden: map[string]bool{}}
+	fc := &fakeLayoutCore{module: fakeToken(t), viewer: fakeToken(t), order: []string{"status", "filter", "rows", "books"}, hidden: map[string]bool{}, side: map[string]bool{}}
 	core := httptest.NewServer(fc)
 	t.Cleanup(core.Close)
 	return fc, New(Config{Core: core.URL, Token: fc.module})
@@ -207,13 +223,13 @@ func TestLayoutPanelOpRoundTrip(t *testing.T) {
 	body := draw("")
 	if got := drawnPanels(body); got != "status filter rows books" || !strings.Contains(body, `class="page-setups"`) ||
 		!strings.Contains(body, `href="`+modulekit.CoreStylesheet+`"`) || strings.Contains(body, "Move up") {
-		t.Fatalf("standard screen %q: %s", got, body)
+		t.Fatalf("standard screen %q: %s", got, redact(body))
 	}
 	body = draw("edit=1")
 	// The forms carry the frame's csrf, and return to the same rows without the old notice.
 	if !strings.Contains(body, `aria-label="Move up: filter"`) || !strings.Contains(body, `name="csrf" value="`+csrf+`"`) ||
 		!strings.Contains(body, `action="/m/quickbooks/layout/panel"`) || !strings.Contains(body, `status=failed`) || strings.Contains(body, "done=") {
-		t.Fatalf("customize screen: %s", body)
+		t.Fatalf("customize screen: %s", redact(body))
 	}
 	post := func(form url.Values) *httptest.ResponseRecorder {
 		t.Helper()
@@ -228,7 +244,7 @@ func TestLayoutPanelOpRoundTrip(t *testing.T) {
 	}
 	w := post(url.Values{"panel": {"books"}, "op": {"up"}, "past": {"rows"}, "edit": {"1"}})
 	if loc := w.Header().Get("Location"); w.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/m/quickbooks/books?") {
-		t.Fatalf("move: %d %s", w.Code, loc)
+		t.Fatalf("move: %d %s", w.Code, redact(loc))
 	}
 	if got := drawnPanels(draw("")); got != "status filter books rows" {
 		t.Fatalf("after move %q", got)
@@ -236,5 +252,107 @@ func TestLayoutPanelOpRoundTrip(t *testing.T) {
 	post(url.Values{"panel": {"filter"}, "op": {"hide"}})
 	if got := drawnPanels(draw("")); got != "status books rows" {
 		t.Fatalf("after hide %q", got)
+	}
+}
+
+// redact hides context tokens and csrf values in a test failure's message.
+func redact(s string) string { return secretParam.ReplaceAllString(s, "$1=REDACTED") }
+
+var secretParam = regexp.MustCompile(`(context|csrf)(=|" value=")[^&"\s]*`)
+
+// drawBooks draws the books tab for viewer token tok from request r.
+func drawBooks(t *testing.T, s *Server, r *http.Request, tok string) string {
+	t.Helper()
+	v := Viewer{Token: tok, Roles: []string{"accountant"}}
+	return render(t, "books", s.withLayout(r, v, BooksView{Base: Base{Context: tok}, Status: "exceptions"}))
+}
+
+// The screen asks for the layout as the viewer it verified: another token in the address
+// is replaced, so the setup bar and its forms are that viewer's.
+func TestLayoutUsesTheVerifiedToken(t *testing.T) {
+	fc, s := newLayoutCore(t)
+	other := fakeToken(t)
+	r := httptest.NewRequest(http.MethodGet, "/books?status=exceptions&context="+other, nil)
+	r.Header.Set(wire.ContextHeader, fc.viewer)
+	body := drawBooks(t, s, r, fc.viewer)
+	if !strings.Contains(body, `class="page-setups"`) || strings.Contains(body, other) || !strings.Contains(body, fc.viewer) {
+		t.Fatal("the layout was not read as the verified viewer")
+	}
+}
+
+// A layout form carrying a context token other than the one the core verified is
+// refused before any change, whether the other token is in the header, the address or
+// the form.
+func TestLayoutFormsRefuseMixedTokens(t *testing.T) {
+	fc, s := newLayoutCore(t)
+	other := fakeToken(t)
+	for _, c := range []struct{ header, query, form string }{
+		{fc.viewer, "", other},
+		{"", fc.viewer, other},
+		{fc.viewer, other, fc.viewer},
+	} {
+		path := "/layout/panel"
+		if c.query != "" {
+			path += "?context=" + c.query
+		}
+		form := url.Values{"context": {c.form}, "page": {"books"}, "panel": {"filter"}, "op": {"hide"}, "back": {"/m/quickbooks/books"}}
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if c.header != "" {
+			r.Header.Set(wire.ContextHeader, c.header)
+		}
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		if w.Code != http.StatusForbidden || len(fc.calls) != zero {
+			t.Fatalf("mixed tokens: %d, core calls %v", w.Code, fc.calls)
+		}
+	}
+	// A token the core won't verify is 401, with no change.
+	form := url.Values{"context": {other}, "page": {"books"}, "panel": {"filter"}, "op": {"hide"}, "back": {"/m/quickbooks/books"}}
+	r := httptest.NewRequest(http.MethodPost, "/layout/panel", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	if w.Code != http.StatusUnauthorized || len(fc.calls) != zero {
+		t.Fatalf("unverified form: %d %v", w.Code, fc.calls)
+	}
+}
+
+// A core that takes the connection and never answers doesn't hold the screen: after
+// layoutWait it draws the manifest's order with no setup bar.
+func TestLayoutReadIsBounded(t *testing.T) {
+	stop := make(chan struct{})
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-stop:
+		}
+	}))
+	t.Cleanup(core.Close)
+	t.Cleanup(func() { close(stop) })
+	s := New(Config{Core: core.URL, Token: fakeToken(t)})
+	r := httptest.NewRequest(http.MethodGet, "/books", nil)
+	start := time.Now()
+	body := drawBooks(t, s, r, fakeToken(t))
+	if took := time.Since(start); took > layoutWait+time.Duration(two)*second {
+		t.Fatalf("the screen waited %s for the layout", took)
+	}
+	if got := drawnPanels(body); got != "status filter rows books" || strings.Contains(body, `class="page-setups"`) {
+		t.Fatalf("stalled core drew %q", got)
+	}
+}
+
+// With no shown panel in the main column, the side panels still sit in the side column:
+// the empty main column is drawn first so the grid keeps them on the side.
+func TestLayoutSideOnlyScreen(t *testing.T) {
+	fc, s := newLayoutCore(t)
+	fc.hidden["status"], fc.hidden["filter"], fc.hidden["rows"] = true, true, true
+	fc.side["books"] = true
+	body := drawBooks(t, s, httptest.NewRequest(http.MethodGet, "/books", nil), fc.viewer)
+	main := strings.Index(body, `<div class="matter-main"></div>`)
+	side := strings.Index(body, `<div class="matter-side">`)
+	books := strings.Index(body, `id="panel-books"`)
+	if main < zero || side < main || books < side || strings.Contains(body, "matter-grid one") {
+		t.Fatalf("side-only screen: %q", drawnPanels(body))
 	}
 }

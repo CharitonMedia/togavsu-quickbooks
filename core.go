@@ -291,7 +291,7 @@ func (c *core) verify(ctx context.Context, tok string) (Viewer, error) {
 		return Viewer{}, err
 	}
 	if v.UserID == "" {
-		return Viewer{}, errors.New("context token names no viewer")
+		return Viewer{}, fmt.Errorf("%w: the core named no viewer", errNoViewer)
 	}
 	v.Token = tok
 	return v, nil
