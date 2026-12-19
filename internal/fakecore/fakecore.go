@@ -330,7 +330,7 @@ func (c *Core) recalc(inv *quickbooks.Invoice) {
 	var paid int64
 	for _, p := range c.payments {
 		if p.InvoiceID != nil && *p.InvoiceID == inv.ID && p.Status == "completed" {
-			paid += p.AmountCents
+			paid += p.NetCents()
 		}
 	}
 	inv.AmountPaidCents = paid
@@ -422,6 +422,20 @@ func (c *Core) ReversePayment(id string) {
 	m := p.MatterID
 	c.mu.Unlock()
 	c.emit("payment.reversed", "payment", id, m)
+}
+
+// RefundPayment records a completed refund on a payment. The core's refund event names
+// the refund (payment_refund), not its payment, as the real core's does.
+func (c *Core) RefundPayment(id string, cents int64) {
+	c.mu.Lock()
+	p := c.payments[id]
+	p.RefundedCents += cents
+	if p.InvoiceID != nil {
+		c.recalc(c.invoices[*p.InvoiceID])
+	}
+	m, refund := p.MatterID, c.newID()
+	c.mu.Unlock()
+	c.emit("payment.refunded", "payment_refund", refund, m)
 }
 
 func (c *Core) newEntry(matterID, acct, kind string, cents int64, desc string, reverses *string) string {

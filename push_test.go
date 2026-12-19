@@ -1,6 +1,7 @@
 package quickbooks_test
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -362,5 +363,73 @@ func TestMODQBO18WriteOff(t *testing.T) {
 	}
 	if zero != 1 {
 		t.Fatalf("%d zero payments", zero)
+	}
+}
+
+// The matter and books totals count what QuickBooks holds: a partly refunded payment at
+// what the firm kept, and nothing for a payment voided by a full refund or a void invoice.
+func TestBooksTotalsMatchQuickBooks(t *testing.T) {
+	e := newEnv(t)
+	inv := e.sentInvoice(e.matter, "INV-7001", 50000)
+	p := e.core.RecordPayment(fakecore.PaymentInput{MatterID: e.matter, InvoiceID: inv, AmountCents: 30000})
+	e.tick()
+	line := func(v quickbooks.MatterView, kind, id string) quickbooks.BookLine {
+		t.Helper()
+		for _, l := range v.Lines {
+			if l.Kind == kind && l.ID == id {
+				return l
+			}
+		}
+		t.Fatalf("no %s line on the matter tab", kind)
+		return quickbooks.BookLine{}
+	}
+	check := func(step string, wantPay, wantQBO int64) {
+		t.Helper()
+		v := decode[quickbooks.MatterView](t, e.get("/api/matter", e.ctxFor(e.admin, e.matter)))
+		pl := line(v, "payment", p)
+		if pl.AmountCents != wantPay || pl.QBOCents != wantPay {
+			t.Fatalf("%s: payment line amount %d, in QuickBooks %d; want %d", step, pl.AmountCents, pl.QBOCents, wantPay)
+		}
+		var sum int64
+		for _, l := range v.Lines {
+			sum += l.QBOCents
+		}
+		if v.InQBO != wantQBO || sum != wantQBO {
+			t.Fatalf("%s: In QuickBooks %d (lines %d), want %d", step, v.InQBO, sum, wantQBO)
+		}
+		books := decode[quickbooks.BooksView](t, e.get("/api/books?status=synced&month=2026-03", e.ctxFor(e.admin, "")))
+		if books.InQBO != wantQBO {
+			t.Fatalf("%s: books In QuickBooks %d, want %d", step, books.InQBO, wantQBO)
+		}
+		// The matter's Totals panel starts hidden; the books screen draws the same totals.
+		page := e.get("/books?status=synced&month=2026-03", e.ctxFor(e.admin, ""))
+		if want := "<td>In QuickBooks</td><td>" + qbo.Money(wantQBO).String() + "</td>"; page.status != http.StatusOK || !strings.Contains(page.body, want) {
+			t.Fatalf("%s: books page status %d, In QuickBooks total shown %v", step, page.status, strings.Contains(page.body, want))
+		}
+	}
+	check("synced", 30000, 80000)
+
+	e.core.RefundPayment(p, 10000)
+	e.tick()
+	if pm := e.qb.Get(realmA, qbo.KindPayment, e.paymentRow(p).QBOID).(*qbo.Payment); int64(pm.TotalAmt) != 20000 {
+		t.Fatalf("QuickBooks payment %d after the partial refund", int64(pm.TotalAmt))
+	}
+	check("partial refund", 20000, 70000)
+
+	e.core.RefundPayment(p, 20000)
+	e.tick()
+	if !e.qb.Voided(realmA, qbo.KindPayment, e.paymentRow(p).QBOID) {
+		t.Fatal("fully refunded payment not voided")
+	}
+	check("full refund", 0, 50000)
+
+	e.core.VoidInvoice(inv)
+	e.tick()
+	if !e.qb.Voided(realmA, qbo.KindInvoice, e.invoiceRow(inv).QBOID) {
+		t.Fatal("invoice not voided")
+	}
+	v := decode[quickbooks.MatterView](t, e.get("/api/matter", e.ctxFor(e.admin, e.matter)))
+	if il := line(v, "invoice", inv); il.AmountCents != 0 || il.QBOCents != 0 || v.InQBO != 0 || v.Togavsu != 0 {
+		t.Fatalf("void invoice: line %d/%d, totals %d/%d", il.AmountCents, il.QBOCents, v.Togavsu, v.InQBO)
 	}
 }
