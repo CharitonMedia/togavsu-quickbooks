@@ -356,3 +356,25 @@ func TestLayoutSideOnlyScreen(t *testing.T) {
 		t.Fatalf("side-only screen: %q", drawnPanels(body))
 	}
 }
+
+// A core answer with no panels, or for another page, is not usable: the screen draws
+// the declared order with no bar instead of an empty screen.
+func TestLayoutUnusableAnswerFallsBack(t *testing.T) {
+	for name, answer := range map[string]modulekit.LayoutArrangement{
+		"no panels":  {Page: modulekit.LayoutPageID(ID, "books")},
+		"other page": {Page: modulekit.LayoutPageID(ID, "setup"), Panels: []modulekit.LayoutPanel{{ID: "connection", Column: "main"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(answer)
+			}))
+			t.Cleanup(core.Close)
+			s := New(Config{Core: core.URL, Token: fakeToken(t)})
+			body := drawBooks(t, s, httptest.NewRequest(http.MethodGet, "/books", nil), fakeToken(t))
+			if got := drawnPanels(body); got != "status filter rows books" || strings.Contains(body, `class="page-setups"`) {
+				t.Fatalf("drew %q, bar shown %v", got, strings.Contains(body, `class="page-setups"`))
+			}
+		})
+	}
+}

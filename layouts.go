@@ -145,6 +145,11 @@ func (s *Server) withLayout(r *http.Request, v Viewer, data any) any {
 	return data
 }
 
+// usableArrangement reports an arrangement of page that names at least one panel.
+func usableArrangement(a modulekit.LayoutArrangement, page string) bool {
+	return a.Page == modulekit.LayoutPageID(ID, page) && len(a.Panels) > zero
+}
+
 // layoutFor asks the core for the viewer's arrangement of page, or uses the manifest's.
 func (s *Server) layoutFor(r *http.Request, v Viewer, page string, drop ...string) *screenLayout {
 	l := &screenLayout{}
@@ -163,8 +168,12 @@ func (s *Server) layoutFor(r *http.Request, v Viewer, page string, drop ...strin
 		r2.URL.RawQuery = q.Encode()
 		lv, err := modulekit.LayoutViewFor(r2, s.layoutClient(), page, layoutAction)
 		switch {
-		case err == nil:
+		case err == nil && usableArrangement(lv.Arrangement, page):
 			l.v, l.live = lv, true
+		case err == nil:
+			// An answer with no panels, or for another page, would leave the screen
+			// without its panels: draw the declared order with no bar instead.
+			s.log.Printf("layout of %s: the core's answer has no usable arrangement", page)
 		case modulekit.Code(err) != "not_found":
 			s.log.Printf("layout of %s: %v", page, err)
 		}
