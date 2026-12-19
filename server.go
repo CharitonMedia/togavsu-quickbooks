@@ -87,6 +87,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /events", s.events)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
 	s.layoutRoutes(m)
+	s.layoutAPIRoutes(m)
 	return m
 }
 

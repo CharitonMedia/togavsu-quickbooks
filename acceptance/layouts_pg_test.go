@@ -78,4 +78,21 @@ func TestLayoutScreens(t *testing.T) {
 	if got := layoutDrawn(s.get(coretest.Attorney, "/matter", s.ctxFor(coretest.Attorney, matter)).Body); got != "records" {
 		t.Fatalf("attorney matter changed %q", got)
 	}
+
+	// The module's agent endpoints: with layouts:read and layouts:write the core answers
+	// the arrangement after a change, and the screen draws it.
+	hide := s.act(coretest.Accountant, "layouts/books/panels/filter/hide", acct, nil)
+	if hide.Code != http.StatusOK || !strings.Contains(hide.Body, `"panels"`) || strings.Contains(hide.Body, "acknowledged") {
+		t.Fatalf("agent hide: %d %s", hide.Code, hide.Body)
+	}
+	if got := layoutDrawn(s.get(coretest.Accountant, "/books", acct).Body); got != "status books rows" {
+		t.Fatalf("accountant after agent hide %q", got)
+	}
+	read := s.get(coretest.Accountant, "/api/layouts/books", acct)
+	if read.Code != http.StatusOK || !strings.Contains(read.Body, `"page":"`+modulekit.LayoutPageID(id, "books")+`"`) {
+		t.Fatalf("agent read: %d %s", read.Code, read.Body)
+	}
+	if r := s.get(coretest.Accountant, "/api/layouts/widget", acct); r.Code != http.StatusNotFound {
+		t.Fatalf("unknown page: %d %s", r.Code, r.Body)
+	}
 }
