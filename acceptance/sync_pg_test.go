@@ -177,7 +177,7 @@ func TestMODQBO23NoCoreWrites(t *testing.T) {
 			wantNetwork[scope] = true
 			continue
 		}
-		if !strings.HasSuffix(scope, ":read") && scope != "notifications:write" && scope != "module_secrets:write" {
+		if !strings.HasSuffix(scope, ":read") && scope != "notifications:write" && scope != "module_secrets:write" && scope != "layouts:write" {
 			t.Fatalf("write scope %s", scope)
 		}
 	}

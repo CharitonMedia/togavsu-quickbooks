@@ -8,7 +8,7 @@ Module id `quickbooks`. Status: specified, not built. This file is the whole bui
 
 The firm's accountant keeps the books in QuickBooks Online (QBO). In the core the accountant role is read-only (PRD 4). This module is how the firm's money records reach QBO.
 
-- **Direction:** one-way push from Togavsu to QBO. Togavsu is the system of record. The module never writes to any Togavsu money record, and it holds only two core write scopes: `notifications:write`, which it uses to report problems, and `module_secrets:write`, which keeps its own QuickBooks client secret and tokens in the core's sealed secret store.
+- **Direction:** one-way push from Togavsu to QBO. Togavsu is the system of record. The module never writes to any Togavsu money record, and it holds only three core write scopes: `notifications:write`, which it uses to report problems, `module_secrets:write`, which keeps its QuickBooks client secret and tokens in the core's sealed secret store, and `layouts:write`, which saves how each person arranges the module's screens.
 - **What it pushes:** billed contacts as Customers, sent invoices as Invoices, write-offs as CreditMemos, completed operating payments as Payments, payment reversals as voids, every trust ledger entry as a JournalEntry between a mapped trust bank account and a mapped client trust liability account, trust-to-operating transfers as the trust side of that move, and (when the admin picks it) expenses as Purchases.
 - **Trust is never income.** Trust deposits credit the client trust liability account. Income reaches QBO only through invoices, and through one mapped income account for a trust transfer that pays no invoice.
 - **When:** on core events, within seconds, plus a nightly reconcile that finds anything an event missed and anything changed in QBO since the push.
@@ -61,6 +61,8 @@ Nolan PMS Unified record shapes the sync must cover (read from src/lib/post-paym
 | `books:read` | Read the firm's money records without a viewer, for the background sync and the nightly reconcile (section 8). |
 | `notifications:write` | Tell admins and accountants, by notification and email, when an item fails to sync. |
 | `module_secrets:write` | Keep the QuickBooks client secret and sign-in tokens sealed by the core, never in the module's own tables. |
+| `layouts:read` | Show each person's arrangement of the QuickBooks screens. |
+| `layouts:write` | Save each person's changes to how the QuickBooks screens are arranged. Layouts are screen arrangements, never money records. |
 
 ### Widgets
 
@@ -327,7 +329,7 @@ The core today runs a module token with no context token as a principal with no 
 
 All run against the fake QBO and synthetic records (firm Sample Law Co, client Jane Sample, matter 2026-0042).
 
-- **MOD-QBO-01** The signed package installs through the module runtime; the admin sees the ten scopes with their reasons; declining `books:read` cancels the install; schema `mod_quickbooks` exists with migrations 0001 to 0003 recorded.
+- **MOD-QBO-01** The signed package installs through the module runtime; the admin sees the twelve scopes with their reasons; declining `books:read` cancels the install; schema `mod_quickbooks` exists with migrations 0001 to 0003 recorded.
 - **MOD-QBO-02** The install check accepts every migration; every core link is a foreign key ON DELETE RESTRICT, and hard-deleting a synced core contact is refused naming the module.
 - **MOD-QBO-03** Widget `sync-status` has target tab `books`; its counts link to `status=synced`, `pending` and `exceptions`.
 - **MOD-QBO-04** OAuth: start, callback and exchange against the fake store the tokens only through `putModuleSecret` as `qbo/access_token` and `qbo/refresh_token`; no `mod_quickbooks` column, log line or HTTP response holds a token or the client secret; Connect opens its own top-level window from the frame; a reused or expired state is refused; a non-admin context token cannot start a connection.
@@ -349,7 +351,7 @@ All run against the fake QBO and synthetic records (firm Sample Law Co, client J
 - **MOD-QBO-20** Retry after a failed push: a 503 on the first push retries on schedule and succeeds; five 503s make the row failed and raise one `quickbooks.sync_problem` notification to each admin and accountant, emailed to each whose preference keeps email on (the default); the accountant's Retry posts it and logs the accountant as actor.
 - **MOD-QBO-21** Timeout after QBO applied the write: the retry with the same requestid returns the first entity and QBO holds one invoice.
 - **MOD-QBO-22** A mapping error (trust liability mapped to an Income account) fails every trust entry at once with code `mapping_invalid` and posts nothing; those rows retry by themselves once the setting is fixed.
-- **MOD-QBO-23** Accountant cannot mutate core records: the module's approved scopes hold no write scopes but `notifications:write` and `module_secrets:write`; with the module token, and with an accountant context token, POST /api/v1/payments, POST /api/v1/trust-ledger, PATCH /api/v1/invoices/{id} and POST /api/v1/invoices/{id}/void are refused and the core rows are unchanged; Retry, Re-push and Acknowledge change only `mod_quickbooks` rows.
+- **MOD-QBO-23** Accountant cannot mutate core records: the module's approved scopes hold no write scopes but `notifications:write`, `module_secrets:write` and `layouts:write`; with the module token, and with an accountant context token, POST /api/v1/payments, POST /api/v1/trust-ledger, PATCH /api/v1/invoices/{id} and POST /api/v1/invoices/{id}/void are refused and the core rows are unchanged; Retry, Re-push and Acknowledge change only `mod_quickbooks` rows.
 - **MOD-QBO-24** A staff or attorney context token cannot Retry, Acknowledge, Sync now or Reset; only an admin can Connect, Disconnect, Create missing and Reset.
 - **MOD-QBO-25** The nightly reconcile finds a record whose event was never delivered and pushes it; a second run with no changes makes no QBO write.
 - **MOD-QBO-26** Drift: an invoice edited in QBO by the fake's accountant hook becomes drift with an exception; Re-push restores Togavsu's version; Acknowledge silences it until the Togavsu invoice changes.

@@ -102,7 +102,7 @@ func TestMODQBO01Install(t *testing.T) {
 	}
 
 	s.needs(core02, core06, scopeReasons)
-	if len(perms) != 14 {
+	if len(perms) != 16 {
 		t.Fatalf("%d scopes", len(perms))
 	}
 	// Declining books:read cancels the install and creates nothing.

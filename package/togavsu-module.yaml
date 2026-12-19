@@ -46,6 +46,10 @@ permissions:
     reason: Tell admins and accountants, by notification and email, when an item fails to sync.
   - scope: module_secrets:write
     reason: Keep the QuickBooks client secret and sign-in tokens encrypted by the core, outside the module's own tables.
+  - scope: layouts:read
+    reason: Show each person's arrangement of the QuickBooks screens.
+  - scope: layouts:write
+    reason: Save each person's changes to how the QuickBooks screens are arranged.
 widgets:
   - id: sync-status
     title: QuickBooks sync
@@ -265,6 +269,16 @@ help:
         - Trust-bank-map takes `trust_account_id` and `qbo_account`; a missing or empty `qbo_account` clears the map and uses the default trust bank.
         - Client-secret requires `client_secret` and stores it in the core secret store.
         - Reset requires `confirm` set to `RESET`; it clears the five sync tables and keeps the sync log.
+
+        Screen layouts: each person's arrangement of the books, setup and matter screens. Anyone who can open a screen can arrange it, staff included.
+
+        - GET `layouts/{page}` reads the arrangement: panels in order, saved setups and Reset choices. `page` is books, setup or matter.
+        - POST `layouts/{page}/panels/{panel}/{op}` hides, shows or moves one panel. `op` is hide, show, up, down, side or main. The body can name `past`, the shown panel to move past.
+        - POST `layouts/{page}/setups` saves the current arrangement with `name`; `default` set to true makes it the default.
+        - POST `layouts/{page}/setups/{setup_id}/apply`, `/default`, `/rename` (with `name`) and `/overwrite` open, make default, rename or replace a saved setup. DELETE `layouts/{page}/setups/{setup_id}` deletes one.
+        - POST `layouts/{page}/reset` opens a Reset choice by `setup_id`; with none it opens the default setup, else the standard layout.
+        - POST `layouts/{page}/role-layout` with `role` makes the current arrangement the starting layout for that role. Only admins can do this.
+        - Each answers the arrangement after the change. A full set of saved setups is 409.
 events:
   - invoice.*
   - payment.*
