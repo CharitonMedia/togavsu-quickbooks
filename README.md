@@ -23,8 +23,6 @@ A payment into trust posts through its trust ledger entry. Draft invoices and re
 
 **Customers.** When QuickBooks already has a customer with the exact same name, and its notes name no other Togavsu contact, the module adopts it. If a vendor or employee holds the name, the new customer gets the Togavsu contact ID added, as in `Jane Sample (0190f3c2)`. Every entity the module makes carries a note such as `Togavsu invoice 0190f3c2-...`, which traces it back to Togavsu.
 
-**Walls.** A walled matter's invoices, payments, expenses, and trust entries don't reach the module. A client whose every matter is walled gets no customer in QuickBooks. When a wall comes down, its records sync on the next nightly reconcile or **Sync now**.
-
 ## What stays out of QuickBooks
 
 - Opening balances and history before the start date stay with the accountant, who books them in QuickBooks.
@@ -112,4 +110,4 @@ Tests talk to an in-memory QuickBooks in `qbo/fake` and don't call Intuit. Point
 
 `quickbooks package -key signing.key -out quickbooks.signed.json` writes the signed package; the [module kit](https://github.com/CharitonMedia/togavsu/blob/main/docs/modules/MODULE-KIT.md#cmdtogavsu-module) covers the key file.
 
-A useful bug report on the [issue tracker](https://github.com/CharitonMedia/togavsu-quickbooks/issues) gives the module version and the exception text from the **Exceptions** list. Leave the Intuit client secret out of it. A bug that leaks that secret, or a walled matter's records, is a security report for the private channel in Togavsu's [SECURITY.md](https://github.com/CharitonMedia/togavsu/blob/main/SECURITY.md).
+A useful bug report on the [issue tracker](https://github.com/CharitonMedia/togavsu-quickbooks/issues) gives the module version and the exception text from the **Exceptions** list. Leave the Intuit client secret out of it. A bug that leaks that secret is a security report for the private channel in Togavsu's [SECURITY.md](https://github.com/CharitonMedia/togavsu/blob/main/SECURITY.md).

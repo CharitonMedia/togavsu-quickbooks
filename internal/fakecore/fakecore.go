@@ -1,7 +1,6 @@
 // Package fakecore is a stand-in for the Togavsu core API, built from the operations the
 // module uses (spec section 7 and CORE-01, CORE-02, CORE-03, CORE-06 in CORE-CHANGES.md).
-// It keeps synthetic money records in memory, honors matter walls for the books reader and
-// for viewers, signs and delivers events to the module, and keeps one id row per core
+// It keeps synthetic money records in memory, signs and delivers events to the module, and keeps one id row per core
 // record in the test database's core schema so the module's foreign keys hold. It is test
 // scaffolding: the real core replaces it in the module-core lane.
 package fakecore
@@ -36,11 +35,9 @@ type User struct {
 	EmailOn bool
 }
 
-// MatterRec is a matter with its wall.
+// MatterRec is a matter.
 type MatterRec struct {
 	quickbooks.BooksMatter
-	Walled  bool
-	Members map[string]bool
 }
 
 // Notification is one notification the module sent, as delivered.
@@ -211,28 +208,9 @@ func (c *Core) AddMatter(number, name, clientID string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	id := c.newID()
-	c.matters[id] = &MatterRec{BooksMatter: quickbooks.BooksMatter{ID: id, Number: number, Name: name, Status: "open", ClientContactID: clientID},
-		Members: map[string]bool{}}
+	c.matters[id] = &MatterRec{BooksMatter: quickbooks.BooksMatter{ID: id, Number: number, Name: name, Status: "open", ClientContactID: clientID}}
 	c.stub("matters", id)
 	return id
-}
-
-// Wall walls a matter to its members; Unwall lifts it.
-func (c *Core) Wall(matterID string, members ...string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	m := c.matters[matterID]
-	m.Walled, m.Members = true, map[string]bool{}
-	for _, u := range members {
-		m.Members[u] = true
-	}
-}
-
-// Unwall lifts a wall.
-func (c *Core) Unwall(matterID string) {
-	c.mu.Lock()
-	c.matters[matterID].Walled = false
-	c.mu.Unlock()
 }
 
 // AddTrustAccount adds a trust bank account.
@@ -523,21 +501,12 @@ ORDER BY n.nspname LIMIT 1`).Scan(&schema); e == nil {
 
 // ---- events ----
 
-func (c *Core) walled(matterID string) bool {
-	m := c.matters[matterID]
-	return m != nil && m.Walled
-}
-
-// emit signs an event and delivers it to the module, unless the record sits on a walled
-// matter (the module's subscription runs as the books reader) or events are muted.
+// emit signs an event and delivers it to the module, unless events are muted.
 func (c *Core) emit(action, recordType, recordID, matterID string) {
 	c.mu.Lock()
 	ev := wire.EventPayload{ID: "evt_" + randHex(eventIDBytes), Action: action, RecordType: recordType, RecordID: recordID,
 		MatterID: matterID, OccurredAt: c.Now().UTC().Format(time.RFC3339Nano), Module: quickbooks.ID}
-	drop := c.Muted || c.Module == nil || (matterID != "" && c.walled(matterID))
-	if action == "contact.updated" && c.contactHidden(recordID) {
-		drop = true
-	}
+	drop := c.Muted || c.Module == nil
 	c.mu.Unlock()
 	if drop {
 		c.mu.Lock()
@@ -595,29 +564,10 @@ type principal struct {
 
 func (p principal) books() bool { return p.viewer == nil }
 
-func (c *Core) contactHidden(id string) bool {
-	any, open := false, false
-	for _, m := range c.matters {
-		if m.ClientContactID == id {
-			any = true
-			if !m.Walled {
-				open = true
-			}
-		}
-	}
-	return any && !open
-}
-
-// sees reports whether p may see a record on matterID.
+// sees reports whether p may see a record on matterID: every firm user and the books
+// reader see every matter.
 func (c *Core) sees(p principal, matterID string) bool {
-	m := c.matters[matterID]
-	if m == nil {
-		return false
-	}
-	if !m.Walled {
-		return true
-	}
-	return p.viewer != nil && m.Members[p.viewer.ID]
+	return c.matters[matterID] != nil
 }
 
 func (c *Core) has(scope string) bool {
@@ -782,14 +732,14 @@ func (c *Core) booksAPI(w http.ResponseWriter, r *http.Request, p principal, par
 		send(w, c.Profile)
 	case len(parts) == three && parts[one] == "matters":
 		m := c.matters[parts[two]]
-		if m == nil || m.Walled {
+		if m == nil {
 			c.fail(w, http.StatusNotFound, "not_found")
 			return
 		}
 		send(w, m.BooksMatter)
 	case len(parts) == three && parts[one] == "contacts":
 		ct := c.contacts[parts[two]]
-		if ct == nil || c.contactHidden(ct.ID) {
+		if ct == nil {
 			c.fail(w, http.StatusNotFound, "not_found")
 			return
 		}

@@ -442,7 +442,6 @@ func (s *suite) payment(matter, inv, destination, method string, cents int64) st
 	if destination == "trust" {
 		body["trust_account_id"] = s.trustAccount()
 	}
-	// The attorney is a wall member in the walled-matter fixture; the admin is not.
 	p := str(s.t, s.c.Attorney.Must(http.StatusCreated, "POST", "/api/v1/payments", body).JSON, "id")
 	s.needsRow("payments", p)
 	return p
