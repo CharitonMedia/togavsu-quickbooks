@@ -2,7 +2,7 @@
 # Togavsu is the system of record; the module never writes a Togavsu money record.
 id: quickbooks
 name: QuickBooks Sync
-version: "1.0.1"
+version: "1.0.2"
 author: Chariton Media
 homepage: https://github.com/CharitonMedia/togavsu-quickbooks
 license: Same as Togavsu
@@ -46,6 +46,10 @@ permissions:
     reason: Tell admins and accountants, by notification and email, when an item fails to sync.
   - scope: module_secrets:write
     reason: Keep the QuickBooks client secret and sign-in tokens encrypted by the core, outside the module's own tables.
+  - scope: layouts:read
+    reason: Show each person's arrangement of the QuickBooks screens.
+  - scope: layouts:write
+    reason: Save each person's changes to how the QuickBooks screens are arranged.
 widgets:
   - id: sync-status
     title: QuickBooks sync
@@ -86,6 +90,44 @@ notifications:
   - kind: sync_problem
     label: QuickBooks sync problem
     default_channels: [in_app, email]
+# Screens each person arranges (PRD 8.6): panels in the order each screen draws them.
+layout_pages:
+  - id: books
+    title: QuickBooks
+    panels:
+      - id: status
+        title: Connection and sync
+      - id: filter
+        title: Show
+      - id: rows
+        title: Sync rows
+      - id: books
+        title: Books for the month
+  - id: setup
+    title: QuickBooks setup
+    panels:
+      - id: connection
+        title: Connection
+      - id: mapping
+        title: Mapping
+      - id: trust
+        title: Trust bank map
+      - id: defaults
+        title: Missing accounts and items
+      - id: reset
+        title: Reset sync
+      - id: accounts
+        title: QuickBooks accounts
+      - id: items
+        title: QuickBooks items
+  - id: matter
+    title: QuickBooks on a matter
+    panels:
+      - id: records
+        title: Records
+      - id: totals
+        title: Totals
+        hidden: true
 help:
   heading: QuickBooks
   pages:
@@ -115,6 +157,11 @@ help:
 
         Records post within seconds of the change, and a nightly reconcile finds anything
         that was missed.
+
+        **Arranging the screens:** each person can arrange the QuickBooks, QuickBooks
+        setup, and matter QuickBooks tabs. Click **Customize** to move a panel up or down,
+        to the side column, or hide it, and **Save as** to keep a setup by name. Your
+        arrangement changes only your screens.
 
         **Agent endpoints:** see the **Agent endpoints** page for the JSON API, context
         tokens and the OpenAPI document.
@@ -222,6 +269,17 @@ help:
         - Trust-bank-map takes `trust_account_id` and `qbo_account`; a missing or empty `qbo_account` clears the map and uses the default trust bank.
         - Client-secret requires `client_secret` and stores it in the core secret store.
         - Reset requires `confirm` set to `RESET`; it clears the five sync tables and keeps the sync log.
+
+        Screen layouts: each person's arrangement of the books, setup and matter screens. Anyone who can open a screen can arrange it, staff included.
+
+        - GET `layouts/{page}` reads the arrangement: panels in order, saved setups and Reset choices. `page` is books, setup or matter.
+        - POST `layouts/{page}/panels/{panel}/{op}` hides, shows or moves one panel. `op` is hide, show, up, down, side or main. The body can name `past`, the shown panel to move past.
+        - POST `layouts/{page}/setups` saves the current arrangement with `name`; `default` set to true makes it the default.
+        - POST `layouts/{page}/setups/{setup_id}/apply`, `/default`, `/rename` (with `name`) and `/overwrite` open, make default, rename or replace a saved setup. DELETE `layouts/{page}/setups/{setup_id}` deletes one.
+        - POST `layouts/{page}/reset` opens a Reset choice by `setup_id`; with none it opens the default setup, else the standard layout.
+        - POST `layouts/{page}/role-layout` with `role` makes the current arrangement the starting layout for that role. Only admins can do this.
+        - Each answers the arrangement after the change. A full set of saved setups is 409, and so is a name another saved setup already has.
+        - Send an `Idempotency-Key` header with a change and a retry with the same key makes the change once.
 events:
   - invoice.*
   - payment.*

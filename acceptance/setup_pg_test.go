@@ -61,7 +61,7 @@ func TestBrowserFormsUseFrameCSRF(t *testing.T) {
 
 func TestMODQBO01Install(t *testing.T) {
 	s := newSuite(t)
-	if dep := s.c.Last(id); dep.Version != "1.0.1" || !s.c.SchemaExists(id) {
+	if dep := s.c.Last(id); dep.Version != "1.0.2" || !s.c.SchemaExists(id) {
 		t.Fatalf("deployment %+v", dep)
 	}
 	installed := 0
@@ -102,7 +102,7 @@ func TestMODQBO01Install(t *testing.T) {
 	}
 
 	s.needs(core02, core06, scopeReasons)
-	if len(perms) != 14 {
+	if len(perms) != 16 {
 		t.Fatalf("%d scopes", len(perms))
 	}
 	// Declining books:read cancels the install and creates nothing.

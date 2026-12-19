@@ -177,7 +177,7 @@ func TestMODQBO23NoCoreWrites(t *testing.T) {
 			wantNetwork[scope] = true
 			continue
 		}
-		if !strings.HasSuffix(scope, ":read") && scope != "notifications:write" && scope != "module_secrets:write" {
+		if !strings.HasSuffix(scope, ":read") && scope != "notifications:write" && scope != "module_secrets:write" && scope != "layouts:write" {
 			t.Fatalf("write scope %s", scope)
 		}
 	}
@@ -446,10 +446,11 @@ func TestMODQBO28WalledMatter(t *testing.T) {
 		}
 		for _, who := range []string{coretest.Admin, coretest.Attorney} {
 			if who == coretest.Admin {
-				// The core refuses a matter-scoped context before a nonmember
-				// administrator can open the frame.
+				// The core never walls off an administrator, so it issues a nonmember
+				// admin a matter-scoped context; what the frame shows is the core's to
+				// decide as that admin.
 				r := s.c.Admin.Do("POST", "/api/v1/modules/"+id+"/context-tokens", map[string]any{"matter_id": m43})
-				if r.Code != http.StatusNotFound {
+				if r.Code != http.StatusCreated {
 					t.Fatalf("walled context for admin: %d %s", r.Code, r.Body)
 				}
 				continue

@@ -32,7 +32,7 @@ func TestMODQBO01Install(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(scopes) != 10 || len(parsed.Permissions) != 10 {
+	if len(scopes) != 12 || len(parsed.Permissions) != 12 {
 		t.Fatalf("scopes %v", scopes)
 	}
 	for _, permission := range parsed.Permissions {
@@ -40,7 +40,7 @@ func TestMODQBO01Install(t *testing.T) {
 			t.Fatalf("permission %s has no reason", permission.Scope)
 		}
 	}
-	for _, field := range []string{"author: Chariton Media", "price: Free", "license: Same as Togavsu", `version: "1.0.1"`} {
+	for _, field := range []string{"author: Chariton Media", "price: Free", "license: Same as Togavsu", `version: "1.0.2"`} {
 		if !strings.Contains(m, field) {
 			t.Fatalf("manifest lacks %q", field)
 		}

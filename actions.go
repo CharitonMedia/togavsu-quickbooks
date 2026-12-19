@@ -343,9 +343,53 @@ func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
 				"409": errResp("The row is not in a state this action takes")},
 		}}
 	}
+	pageIDs := sortedPages()
+	pathParam := map[string]map[string]any{
+		"page":     {"description": "The screen: " + strings.Join(pageIDs, ", "), "schema": map[string]any{"type": "string", "enum": pageIDs}},
+		"panel":    {"description": "The panel id, as the arrangement lists it", "schema": map[string]string{"type": "string"}},
+		"op":       {"description": "hide, show, up, down, side or main", "schema": map[string]any{"type": "string", "enum": layoutOps}},
+		"setup_id": {"description": "A saved setup's id, as the arrangement lists it", "schema": map[string]string{"type": "string"}},
+	}
+	for _, lc := range layoutCalls {
+		params := []any{ctxParam}
+		for _, name := range []string{"page", "panel", "op", "setup_id"} {
+			if strings.Contains(lc.path, "{"+name+"}") {
+				params = append(params, map[string]any{"name": name, "in": "path", "required": true,
+					"description": pathParam[name]["description"], "schema": pathParam[name]["schema"]})
+			}
+		}
+		if lc.method != http.MethodGet {
+			params = append(params, map[string]any{"name": "Idempotency-Key", "in": "header", "required": false,
+				"description": "Sent on to the core: a retry with the same key makes the change once", "schema": map[string]string{"type": "string"}})
+		}
+		op := map[string]any{"operationId": lc.op, "summary": lc.summary + " (anyone who can open the screen)", "parameters": params,
+			"responses": map[string]any{"200": map[string]string{"description": "The arrangement after the call"},
+				"400": errResp("A field is missing or wrong"), "401": errResp("No valid context token"),
+				"403": errResp("Not allowed for this person"), "404": errResp("No such screen, panel or setup"),
+				"409": errResp("The screen's saved setups are full, another setup has that name, or the Idempotency-Key was used for another change"),
+				"502": errResp("The core can't be reached")}}
+		if len(lc.body) > zero {
+			props := map[string]any{}
+			for _, f := range lc.body {
+				typ := "string"
+				if f == "default" {
+					typ = "boolean"
+				}
+				props[f] = map[string]string{"type": typ, "description": layoutBodyAbout[f]}
+			}
+			op["requestBody"] = map[string]any{"content": map[string]any{"application/json": map[string]any{
+				"schema": map[string]any{"type": "object", "properties": props}}}}
+		}
+		methods, _ := paths["/api/"+lc.path].(map[string]any)
+		if methods == nil {
+			methods = map[string]any{}
+		}
+		methods[strings.ToLower(lc.method)] = op
+		paths["/api/"+lc.path] = methods
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"openapi": "3.0.3",
-		"info":    map[string]string{"title": "QuickBooks Sync", "version": "1.0.1"},
+		"info":    map[string]string{"title": "QuickBooks Sync", "version": "1.0.2"},
 		"servers": []map[string]string{{"url": "/m/" + ID}},
 		"paths":   paths,
 	})

@@ -19,6 +19,9 @@ var templateFS embed.FS
 
 var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"money": func(c int64) string { return qbo.Money(c).String() },
+	// panels draws a screen's panels in the viewer's order (layouts.go).
+	"panels":     func(d any, screen string) (template.HTML, error) { return drawPanelsFn(d, screen) },
+	"stylesheet": func() string { return modulekit.CoreStylesheet },
 	"when": func(us int64) string {
 		if us == zero64 {
 			return ""
@@ -42,6 +45,8 @@ type Base struct {
 	CSRF        string `json:"-"`
 	Done        string `json:"-"`
 	Note        string `json:"note,omitempty"`
+	// Layout is the screen's panel arrangement, on the HTML page only.
+	Layout *screenLayout `json:"-"`
 }
 
 func (s *Server) base(ctx context.Context, v Viewer, r *http.Request) Base {
@@ -65,8 +70,11 @@ func (s *Server) page(f dataFunc, name string) http.HandlerFunc {
 			http.Error(w, msg, status)
 			return
 		}
+		data = s.withLayout(r, v, data)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'")
+		// 'self' lets the screen use the core's stylesheet, which draws the setup bar and
+		// the panels' Customize buttons.
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self' 'unsafe-inline'; form-action 'self'")
 		if err := pages.ExecuteTemplate(w, name+".html", data); err != nil {
 			s.log.Printf("render %s: %v", name, err)
 		}
@@ -232,8 +240,12 @@ type BookLine struct {
 	Date        string `json:"date"`
 	Label       string `json:"label"`
 	AmountCents int64  `json:"amount_cents"`
-	State       string `json:"qbo_state"`
-	QBOID       string `json:"qbo_id,omitempty"`
+	// QBOCents is what QuickBooks holds for the record: a partly refunded payment at what
+	// the firm kept, and nothing for a record that is not synced or that was voided there.
+	QBOCents int64  `json:"qbo_amount_cents"`
+	State    string `json:"qbo_state"`
+	QBOID    string `json:"qbo_id,omitempty"`
+	voided   bool
 }
 
 // BooksView is the books tab.
@@ -307,7 +319,7 @@ func (s *Server) bookLines(ctx context.Context, v Viewer, p *pass, sn *seen, row
 		}
 		l := BookLine{Kind: t.Kind, ID: id, Date: date, Label: label, AmountCents: cents, State: "not synced"}
 		if r := byKey[t.Kind+"/"+id]; r != nil {
-			l.State, l.QBOID = r.State, r.QBOID
+			l.State, l.QBOID, l.voided = r.State, r.QBOID, r.Voided
 		}
 		lines = append(lines, l)
 	}
@@ -326,7 +338,12 @@ func (s *Server) bookLines(ctx context.Context, v Viewer, p *pass, sn *seen, row
 		return nil, 0, 0, err
 	}
 	for _, x := range invs {
-		if x.Status != "draft" {
+		switch x.Status {
+		case "draft":
+		case "void":
+			// A void invoice holds nothing on either side; the worker voids it in QuickBooks.
+			add(tInvoice, x.ID, x.IssuedOn, "Invoice "+x.Number+" void", zero64)
+		default:
 			add(tInvoice, x.ID, x.IssuedOn, "Invoice "+x.Number, x.TotalCents)
 		}
 	}
@@ -335,7 +352,7 @@ func (s *Server) bookLines(ctx context.Context, v Viewer, p *pass, sn *seen, row
 		return nil, 0, 0, err
 	}
 	for _, x := range pays {
-		add(tPayment, x.ID, p.localDate(x.CreatedAt), "Payment "+x.Method+" "+x.Status, x.AmountCents)
+		add(tPayment, x.ID, p.localDate(x.CreatedAt), paymentLabel(x), paymentCents(x))
 	}
 	ents, err := listAll[TrustEntry](ctx, s.core, "/api/v1/trust-ledger", vals(), v.Token)
 	if err != nil {
@@ -353,13 +370,34 @@ func (s *Server) bookLines(ctx context.Context, v Viewer, p *pass, sn *seen, row
 	}
 	sort.SliceStable(lines, func(i, j int) bool { return lines[i].Date < lines[j].Date })
 	var tog, inQBO int64
-	for _, l := range lines {
-		tog += l.AmountCents
-		if l.QBOID != "" && (l.State == stateSynced || l.State == stateAcknowledged) {
-			inQBO += l.AmountCents
+	for i := range lines {
+		l := &lines[i]
+		if l.QBOID != "" && !l.voided && (l.State == stateSynced || l.State == stateAcknowledged) {
+			l.QBOCents = l.AmountCents
 		}
+		tog += l.AmountCents
+		inQBO += l.QBOCents
 	}
 	return lines, tog, inQBO, nil
+}
+
+// paymentCents is what a payment counts for in the books: what the firm kept after
+// completed refunds (the net the worker posts to QuickBooks), and nothing once it is
+// reversed. A fully refunded payment nets to nothing, as its QuickBooks payment is voided.
+func paymentCents(x Payment) int64 {
+	if x.Status == "reversed" {
+		return zero64
+	}
+	return x.NetCents()
+}
+
+// paymentLabel names a payment and, when part or all of it was refunded, how much.
+func paymentLabel(x Payment) string {
+	label := "Payment " + x.Method + " " + x.Status
+	if x.RefundedCents > zero64 {
+		label += ", refunded " + qbo.Money(x.RefundedCents).String()
+	}
+	return label
 }
 
 // SetupView is the setup tab.
@@ -440,8 +478,10 @@ func (s *Server) setupData(ctx context.Context, v Viewer, r *http.Request) (any,
 // MatterView is the matter tab.
 type MatterView struct {
 	Base
-	Matter Matter     `json:"matter"`
-	Lines  []BookLine `json:"lines"`
+	Matter  Matter     `json:"matter"`
+	Lines   []BookLine `json:"lines"`
+	Togavsu int64      `json:"togavsu_total_cents"`
+	InQBO   int64      `json:"qbo_total_cents"`
 }
 
 func (s *Server) matterData(ctx context.Context, v Viewer, r *http.Request) (any, error) {
@@ -467,8 +507,8 @@ func (s *Server) matterData(ctx context.Context, v Viewer, r *http.Request) (any
 		}
 		return nil, err
 	}
-	lines, _, _, err := s.bookLines(ctx, v, p, sn, rows, q, func(string) bool { return true })
-	return MatterView{Base: s.base(ctx, v, r), Matter: m, Lines: lines}, err
+	lines, tog, inQBO, err := s.bookLines(ctx, v, p, sn, rows, q, func(string) bool { return true })
+	return MatterView{Base: s.base(ctx, v, r), Matter: m, Lines: lines, Togavsu: tog, InQBO: inQBO}, err
 }
 
 // The defaults Create missing makes (section 3 of the spec). It never makes a bank.
