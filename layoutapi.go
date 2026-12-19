@@ -142,11 +142,17 @@ func (s *Server) layoutAPI(lc layoutCall) http.HandlerFunc {
 				return
 			}
 		}
-		if _, err := s.viewer(r); err != nil {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "a context token is required"})
+		v, err := s.viewer(r)
+		if err != nil {
+			status, msg := viewerErrStatus(err)
+			writeJSON(w, status, map[string]string{"error": msg})
 			return
 		}
-		a, err := lc.run(s.layoutClient(), r.Context(), tok, page, r, in)
+		ctx := r.Context()
+		if key := r.Header.Get("Idempotency-Key"); key != "" {
+			ctx = context.WithValue(ctx, idempotencyKey{}, key)
+		}
+		a, err := lc.run(s.layoutClient(), ctx, v.Token, page, r, in)
 		if err != nil {
 			status, msg := layoutErrStatus(err)
 			writeJSON(w, status, map[string]string{"error": msg})
@@ -171,11 +177,11 @@ func layoutErrStatus(err error) (int, string) {
 		status = http.StatusBadRequest
 	case "unauthenticated":
 		status = http.StatusUnauthorized
-	case "forbidden":
+	case "forbidden", "scope_denied":
 		status = http.StatusForbidden
 	case "not_found":
 		status = http.StatusNotFound
-	case "layout_limit":
+	case "layout_limit", "conflict", "idempotency_conflict":
 		status = http.StatusConflict
 	default:
 		_, msg := statusOf(err)
@@ -196,4 +202,18 @@ func layoutMessage(err error) string {
 		return "Togavsu refused the layout change (" + modulekit.Code(err) + ")"
 	}
 	return msg
+}
+
+// viewerErrStatus is the answer when the context check fails. Only the core's refusal of
+// the token (a 4xx) is 401; a core that can't be reached or fails is the module's "can't
+// reach the core", so an agent can tell an outage from a bad token.
+func viewerErrStatus(err error) (int, string) {
+	var ce *CoreError
+	if errors.As(err, &ce) && ce.Status < http.StatusInternalServerError {
+		return http.StatusUnauthorized, "a context token is required"
+	}
+	if errors.Is(err, errNoViewer) {
+		return http.StatusUnauthorized, "a context token is required"
+	}
+	return http.StatusBadGateway, "QuickBooks Sync can't reach the core right now"
 }

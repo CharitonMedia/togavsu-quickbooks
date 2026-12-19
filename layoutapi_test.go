@@ -89,6 +89,9 @@ func TestLayoutAPIMapsCoreErrors(t *testing.T) {
 		{http.StatusForbidden, "forbidden", http.StatusForbidden},
 		{http.StatusNotFound, "not_found", http.StatusNotFound},
 		{http.StatusConflict, "layout_limit", http.StatusConflict},
+		{http.StatusConflict, "conflict", http.StatusConflict},
+		{http.StatusConflict, "idempotency_conflict", http.StatusConflict},
+		{http.StatusForbidden, "scope_denied", http.StatusForbidden},
 		{http.StatusUnauthorized, "unauthenticated", http.StatusUnauthorized},
 		{http.StatusInternalServerError, "", http.StatusBadGateway},
 	} {
@@ -131,5 +134,65 @@ func TestLayoutAPIRefusals(t *testing.T) {
 	if w := callLayoutAPI(t, s, fc.viewer, http.MethodPost, "/api/layouts/books/reset", ""); w.Code != http.StatusOK ||
 		strings.TrimSpace(w.Body.String()) != `{"acknowledged":true}` {
 		t.Fatalf("acknowledged: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// A context check the core can't answer (it is down, or fails) is "can't reach the
+// core", not a sign-in problem; only the core's refusal of the token is 401.
+func TestLayoutAPIVerifyOutageIsNotUnauthorized(t *testing.T) {
+	fc, s := newLayoutCore(t)
+	fc.verify = http.StatusInternalServerError
+	if w := callLayoutAPI(t, s, fc.viewer, http.MethodGet, "/api/layouts/books", ""); w.Code != http.StatusBadGateway {
+		t.Fatalf("core 500 on verify: %d %s", w.Code, w.Body.String())
+	}
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+	s = New(Config{Core: down.URL, Token: fakeToken(t)})
+	if w := callLayoutAPI(t, s, fakeToken(t), http.MethodPost, "/api/layouts/books/setups", `{"name":"Sample"}`); w.Code != http.StatusBadGateway {
+		t.Fatalf("core unreachable on verify: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// The caller's Idempotency-Key goes on to the core with a layout change, and the OpenAPI
+// document lists the header on every layout change and on no read.
+func TestLayoutAPIPassesIdempotencyKey(t *testing.T) {
+	fc, s := newLayoutCore(t)
+	key := fakeToken(t)
+	r := httptest.NewRequest(http.MethodPost, "/api/layouts/books/panels/filter/hide", strings.NewReader("{}"))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("X-Togavsu-Context-Token", fc.viewer)
+	r.Header.Set("Idempotency-Key", key)
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	if w.Code != http.StatusOK || len(fc.keys) != one || fc.keys[zero] != key {
+		t.Fatalf("key not forwarded: %d", w.Code)
+	}
+	doc := callLayoutAPI(t, s, fc.viewer, http.MethodGet, "/api/openapi.json", "")
+	var spec struct {
+		Paths map[string]map[string]struct {
+			Parameters []struct{ Name, In string } `json:"parameters"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(doc.Body.Bytes(), &spec); err != nil {
+		t.Fatal(err)
+	}
+	seen := zero
+	for path, ops := range spec.Paths {
+		if !strings.HasPrefix(path, "/api/layouts/") {
+			continue
+		}
+		for method, op := range ops {
+			has := false
+			for _, p := range op.Parameters {
+				has = has || (p.Name == "Idempotency-Key" && p.In == "header")
+			}
+			if has != (method != "get") {
+				t.Fatalf("%s %s: Idempotency-Key listed %v", method, path, has)
+			}
+			seen++
+		}
+	}
+	if seen != len(layoutCalls) {
+		t.Fatalf("openapi lists %d layout operations, want %d", seen, len(layoutCalls))
 	}
 }

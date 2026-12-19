@@ -358,11 +358,16 @@ func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
 					"description": pathParam[name]["description"], "schema": pathParam[name]["schema"]})
 			}
 		}
+		if lc.method != http.MethodGet {
+			params = append(params, map[string]any{"name": "Idempotency-Key", "in": "header", "required": false,
+				"description": "Sent on to the core: a retry with the same key makes the change once", "schema": map[string]string{"type": "string"}})
+		}
 		op := map[string]any{"operationId": lc.op, "summary": lc.summary + " (anyone who can open the screen)", "parameters": params,
 			"responses": map[string]any{"200": map[string]string{"description": "The arrangement after the call"},
 				"400": errResp("A field is missing or wrong"), "401": errResp("No valid context token"),
 				"403": errResp("Not allowed for this person"), "404": errResp("No such screen, panel or setup"),
-				"409": errResp("The screen's saved setups are full"), "502": errResp("The core can't be reached")}}
+				"409": errResp("The screen's saved setups are full, another setup has that name, or the Idempotency-Key was used for another change"),
+				"502": errResp("The core can't be reached")}}
 		if len(lc.body) > zero {
 			props := map[string]any{}
 			for _, f := range lc.body {
