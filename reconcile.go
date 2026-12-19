@@ -85,7 +85,7 @@ func (s *Server) fullRead(ctx context.Context, p *pass, q url.Values) (*seen, er
 	return sn, nil
 }
 
-// hide moves a row out of view: no QBO call while the wall stands.
+// hide moves a row out of view: no QBO call while the books reader doesn't return it.
 func (s *Server) hide(ctx context.Context, r *Row, now int64) error {
 	r.State, r.WaitingOn, r.Attempts, r.LastErrorCode, r.LastError, r.UpdatedAt = stateHidden, "", zero, "", "", now
 	return s.store.save(ctx, r)

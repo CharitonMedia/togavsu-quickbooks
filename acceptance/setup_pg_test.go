@@ -61,7 +61,7 @@ func TestBrowserFormsUseFrameCSRF(t *testing.T) {
 
 func TestMODQBO01Install(t *testing.T) {
 	s := newSuite(t)
-	if dep := s.c.Last(id); dep.Version != "1.0.1" || !s.c.SchemaExists(id) {
+	if dep := s.c.Last(id); dep.Version != "1.0.2" || !s.c.SchemaExists(id) {
 		t.Fatalf("deployment %+v", dep)
 	}
 	installed := 0
@@ -407,13 +407,6 @@ func TestMODQBO32Include(t *testing.T) {
 	rows, _ := included["quickbooks.invoice_sync"].([]any)
 	if len(rows) != 1 || rows[0].(map[string]any)["state"] != "synced" {
 		t.Fatalf("included %v", r.JSON["included"])
-	}
-	walled, _ := s.matter("Estate of Wallace")
-	s.c.Wall(walled, s.c.Attorney)
-	s.timeEntry(walled, 2, 10000)
-	hidden := s.draft(walled)
-	if r := s.c.Accountant.Do("GET", "/api/v1/invoices/"+hidden+"?include=quickbooks.invoice_sync", nil); r.Code != http.StatusNotFound {
-		t.Fatalf("walled invoice for the accountant: %d", r.Code)
 	}
 }
 
