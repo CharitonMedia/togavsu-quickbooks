@@ -58,7 +58,7 @@ func (s *Server) withLayout(r *http.Request, v Viewer, data any) any {
 	switch d := data.(type) {
 	case BooksView:
 		if d.Note == "" {
-			d.Layout = s.layoutFor(r, v, d.CSRF, "books")
+			d.Layout = s.layoutFor(r, v, "books")
 		}
 		return d
 	case SetupView:
@@ -78,17 +78,17 @@ func (s *Server) withLayout(r *http.Request, v Viewer, data any) any {
 		if len(d.Items) == zero {
 			drop = append(drop, "items")
 		}
-		d.Layout = s.layoutFor(r, v, d.CSRF, "setup", drop...)
+		d.Layout = s.layoutFor(r, v, "setup", drop...)
 		return d
 	case MatterView:
-		d.Layout = s.layoutFor(r, v, d.CSRF, "matter")
+		d.Layout = s.layoutFor(r, v, "matter")
 		return d
 	}
 	return data
 }
 
 // layoutFor asks the core for the viewer's arrangement of page, or uses the manifest's.
-func (s *Server) layoutFor(r *http.Request, v Viewer, csrf, page string, drop ...string) *screenLayout {
+func (s *Server) layoutFor(r *http.Request, v Viewer, page string, drop ...string) *screenLayout {
 	l := &screenLayout{}
 	if v.Token != "" && s.c.Token != "" {
 		r2 := r.Clone(r.Context())
@@ -96,11 +96,13 @@ func (s *Server) layoutFor(r *http.Request, v Viewer, csrf, page string, drop ..
 		if q.Get(modulekit.ContextParam) == "" {
 			q.Set(modulekit.ContextParam, v.Token)
 		}
+		// The return address keeps the screen's state (status, month, matter_id) but
+		// not the last action's notice, so a layout change doesn't show it again.
+		q.Del("done")
 		r2.URL.RawQuery = q.Encode()
 		lv, err := modulekit.LayoutViewFor(r2, s.layoutClient(), page, layoutAction)
 		switch {
 		case err == nil:
-			lv.CSRF = csrf
 			l.v, l.live = lv, true
 		case modulekit.Code(err) != "not_found":
 			s.log.Printf("layout of %s: %v", page, err)

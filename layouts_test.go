@@ -2,6 +2,8 @@ package quickbooks
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -24,6 +26,16 @@ func drawnPanels(body string) string {
 		ids = append(ids, m[firstGroup])
 	}
 	return strings.Join(ids, " ")
+}
+
+// fakeToken is a test-only token, made fresh for each run so no token is written in code.
+func fakeToken(t *testing.T) string {
+	t.Helper()
+	b := make([]byte, suffixChars*two)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatal(err)
+	}
+	return hex.EncodeToString(b)
 }
 
 func render(t *testing.T, name string, d any) string {
@@ -59,14 +71,15 @@ func TestLayoutPagesHaveScreens(t *testing.T) {
 // With no core to ask (or no token) each screen draws the manifest's order, with no bar;
 // the matter totals start hidden, so the matter tab looks as it did.
 func TestLayoutFallbackDrawsDeclaredOrder(t *testing.T) {
-	r := httptest.NewRequest(http.MethodGet, "/books?context=ctx-1", nil)
-	for _, s := range []*Server{New(Config{}), New(Config{Core: "http://127.0.0.1:1", Token: "t"})} {
-		v := Viewer{Token: "ctx-1", Roles: []string{"accountant"}}
-		books := render(t, "books", s.withLayout(r, v, BooksView{Base: Base{Context: "ctx-1"}, Connection: "connected", Status: "exceptions"}))
+	ctx := fakeToken(t)
+	r := httptest.NewRequest(http.MethodGet, "/books?context="+ctx, nil)
+	for _, s := range []*Server{New(Config{}), New(Config{Core: "http://127.0.0.1:1", Token: fakeToken(t)})} {
+		v := Viewer{Token: ctx, Roles: []string{"accountant"}}
+		books := render(t, "books", s.withLayout(r, v, BooksView{Base: Base{Context: ctx}, Connection: "connected", Status: "exceptions"}))
 		if got := drawnPanels(books); got != "status filter rows books" || strings.Contains(books, "page-setups") {
 			t.Fatalf("books fallback %q: %s", got, books)
 		}
-		matter := render(t, "matter", s.withLayout(r, v, MatterView{Base: Base{Context: "ctx-1"}}))
+		matter := render(t, "matter", s.withLayout(r, v, MatterView{Base: Base{Context: ctx}}))
 		if got := drawnPanels(matter); got != "records" {
 			t.Fatalf("matter fallback %q", got)
 		}
@@ -78,7 +91,7 @@ func TestLayoutFallbackDrawsDeclaredOrder(t *testing.T) {
 func TestLayoutDropsPanelsNotDrawn(t *testing.T) {
 	s := New(Config{})
 	r := httptest.NewRequest(http.MethodGet, "/setup", nil)
-	v := Viewer{Token: "ctx-1"}
+	v := Viewer{Token: fakeToken(t)}
 	if got := drawnPanels(render(t, "setup", s.withLayout(r, v, SetupView{}))); got != "connection trust" {
 		t.Fatalf("accountant setup %q", got)
 	}
@@ -91,26 +104,47 @@ func TestLayoutDropsPanelsNotDrawn(t *testing.T) {
 	}
 }
 
-// fakeLayoutCore keeps one viewer's panel order for the books page, as the core does.
+// fakeLayoutCore keeps one viewer's panel order for the books page, as the core does. It
+// verifies the viewer's context token, and records each layout call for the agent
+// endpoint tests. refuse, when set, is the problem it answers every layout call with.
 type fakeLayoutCore struct {
-	mu     sync.Mutex
-	order  []string
-	hidden map[string]bool
+	mu       sync.Mutex
+	module   string
+	viewer   string
+	order    []string
+	hidden   map[string]bool
+	calls    []string
+	bodies   []string
+	refuse   int
+	problem  string
+	writeAck bool
 }
 
 func (f *fakeLayoutCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	base := "/api/v1/modules/" + ID + "/layout-pages/books"
-	if r.Header.Get("Authorization") != "Bearer mod-token" || r.Header.Get("X-Togavsu-Context-Token") != "ctx-1" {
+	if r.Header.Get("Authorization") != "Bearer "+f.module || r.Header.Get("X-Togavsu-Context-Token") != f.viewer {
 		http.Error(w, `{"code":"forbidden"}`, http.StatusForbidden)
+		return
+	}
+	if r.URL.Path == "/api/v1/modules/"+ID+"/context-tokens/verify" {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"viewer_user_id":"user-staff","roles":["staff"]}`))
+		return
+	}
+	raw, _ := io.ReadAll(r.Body)
+	f.calls = append(f.calls, r.Method+" "+r.URL.Path)
+	f.bodies = append(f.bodies, string(raw))
+	if f.refuse != zero {
+		w.WriteHeader(f.refuse)
+		_, _ = w.Write([]byte(f.problem))
 		return
 	}
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == base:
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, base+"/panels/"):
 		parts := strings.Split(strings.TrimPrefix(r.URL.Path, base+"/panels/"), "/")
-		raw, _ := io.ReadAll(r.Body)
 		var in struct{ Past string }
 		_ = json.Unmarshal(raw, &in)
 		panel, op := parts[zero], parts[one]
@@ -130,9 +164,14 @@ func (f *fakeLayoutCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			f.order = out
 		}
+	case r.Method != http.MethodGet && strings.HasPrefix(r.URL.Path, base+"/"):
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"code":"not_found","message":"no such page"}`))
+		return
+	}
+	if f.writeAck && r.Method != http.MethodGet {
+		_, _ = w.Write([]byte(`{"acknowledged":true}`))
 		return
 	}
 	a := modulekit.LayoutArrangement{Page: modulekit.LayoutPageID(ID, "books"), Title: "QuickBooks", SetupLimit: suffixChars, CanSave: true,
@@ -144,18 +183,26 @@ func (f *fakeLayoutCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(a)
 }
 
+// newLayoutCore starts a fake core for the books page and a module that uses it.
+func newLayoutCore(t *testing.T) (*fakeLayoutCore, *Server) {
+	t.Helper()
+	fc := &fakeLayoutCore{module: fakeToken(t), viewer: fakeToken(t), order: []string{"status", "filter", "rows", "books"}, hidden: map[string]bool{}}
+	core := httptest.NewServer(fc)
+	t.Cleanup(core.Close)
+	return fc, New(Config{Core: core.URL, Token: fc.module})
+}
+
 // A Customize button posts to the module's layout handler, which asks the core as the
 // viewer; the screen then draws the core's new order with the setup bar.
 func TestLayoutPanelOpRoundTrip(t *testing.T) {
-	fc := &fakeLayoutCore{order: []string{"status", "filter", "rows", "books"}, hidden: map[string]bool{}}
-	core := httptest.NewServer(fc)
-	defer core.Close()
-	s := New(Config{Core: core.URL, Token: "mod-token"})
-	v := Viewer{Token: "ctx-1", Roles: []string{"accountant"}}
+	fc, s := newLayoutCore(t)
+	ctx, csrf := fc.viewer, fakeToken(t)
+	v := Viewer{Token: ctx, Roles: []string{"accountant"}}
 	draw := func(query string) string {
 		t.Helper()
-		r := httptest.NewRequest(http.MethodGet, "/books?"+query, nil)
-		return render(t, "books", s.withLayout(r, v, BooksView{Base: Base{Context: "ctx-1", CSRF: "csrf-1"}, Status: "exceptions"}))
+		r := httptest.NewRequest(http.MethodGet, "/books?status=failed&done=Retried.&"+query, nil)
+		r.Header.Set(modulekit.FrameSessionCSRFHeader, csrf)
+		return render(t, "books", s.withLayout(r, v, BooksView{Base: Base{Context: ctx, CSRF: csrf}, Status: "failed"}))
 	}
 	body := draw("")
 	if got := drawnPanels(body); got != "status filter rows books" || !strings.Contains(body, `class="page-setups"`) ||
@@ -163,15 +210,16 @@ func TestLayoutPanelOpRoundTrip(t *testing.T) {
 		t.Fatalf("standard screen %q: %s", got, body)
 	}
 	body = draw("edit=1")
-	if !strings.Contains(body, `aria-label="Move up: filter"`) || !strings.Contains(body, `name="csrf" value="csrf-1"`) ||
-		!strings.Contains(body, `action="/m/quickbooks/layout/panel"`) {
+	// The forms carry the frame's csrf, and return to the same rows without the old notice.
+	if !strings.Contains(body, `aria-label="Move up: filter"`) || !strings.Contains(body, `name="csrf" value="`+csrf+`"`) ||
+		!strings.Contains(body, `action="/m/quickbooks/layout/panel"`) || !strings.Contains(body, `status=failed`) || strings.Contains(body, "done=") {
 		t.Fatalf("customize screen: %s", body)
 	}
 	post := func(form url.Values) *httptest.ResponseRecorder {
 		t.Helper()
-		form.Set("context", "ctx-1")
+		form.Set("context", ctx)
 		form.Set("page", "books")
-		form.Set("back", "/m/quickbooks/books?context=ctx-1")
+		form.Set("back", "/m/quickbooks/books?context="+ctx)
 		r := httptest.NewRequest(http.MethodPost, "/layout/panel", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		w := httptest.NewRecorder()
