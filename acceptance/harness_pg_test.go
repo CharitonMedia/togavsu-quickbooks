@@ -412,6 +412,10 @@ func (s *suite) postTrust(matter, typ string, cents int64, description string) s
 	s.t.Helper()
 	body := map[string]any{"trust_account_id": s.trustAccount(),
 		"client_id": s.clientOf(matter), "matter_id": matter, "entry_type": typ, "amount_cents": cents, "method": "check", "description": description}
+	if typ == "withdrawal" || typ == "refund" {
+		// The core needs the check's number on a trust withdrawal or refund paid by check.
+		body["check_number"] = "1001"
+	}
 	if typ == "adjustment" {
 		body["adjustment_direction"] = "credit"
 		if cents < 0 {

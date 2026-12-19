@@ -86,6 +86,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /oauth/callback", s.oauthCallback)
 	m.HandleFunc("POST /events", s.events)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
+	s.layoutRoutes(m)
 	return m
 }
 

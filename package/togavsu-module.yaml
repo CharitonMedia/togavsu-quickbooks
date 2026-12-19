@@ -2,7 +2,7 @@
 # Togavsu is the system of record; the module never writes a Togavsu money record.
 id: quickbooks
 name: QuickBooks Sync
-version: "1.0.1"
+version: "1.0.2"
 author: Chariton Media
 homepage: https://github.com/CharitonMedia/togavsu-quickbooks
 license: Same as Togavsu
@@ -86,6 +86,44 @@ notifications:
   - kind: sync_problem
     label: QuickBooks sync problem
     default_channels: [in_app, email]
+# Screens each person arranges (PRD 8.6): panels in the order each screen draws them.
+layout_pages:
+  - id: books
+    title: QuickBooks
+    panels:
+      - id: status
+        title: Connection and sync
+      - id: filter
+        title: Show
+      - id: rows
+        title: Sync rows
+      - id: books
+        title: Books for the month
+  - id: setup
+    title: QuickBooks setup
+    panels:
+      - id: connection
+        title: Connection
+      - id: mapping
+        title: Mapping
+      - id: trust
+        title: Trust bank map
+      - id: defaults
+        title: Missing accounts and items
+      - id: reset
+        title: Reset sync
+      - id: accounts
+        title: QuickBooks accounts
+      - id: items
+        title: QuickBooks items
+  - id: matter
+    title: QuickBooks on a matter
+    panels:
+      - id: records
+        title: Records
+      - id: totals
+        title: Totals
+        hidden: true
 help:
   heading: QuickBooks
   pages:
@@ -115,6 +153,11 @@ help:
 
         Records post within seconds of the change, and a nightly reconcile finds anything
         that was missed.
+
+        **Arranging the screens:** each person can arrange the QuickBooks, QuickBooks
+        setup, and matter QuickBooks tabs. Click **Customize** to move a panel up or down,
+        to the side column, or hide it, and **Save as** to keep a setup by name. Your
+        arrangement changes only your screens.
 
         **Agent endpoints:** see the **Agent endpoints** page for the JSON API, context
         tokens and the OpenAPI document.

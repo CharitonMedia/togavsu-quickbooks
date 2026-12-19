@@ -19,6 +19,9 @@ var templateFS embed.FS
 
 var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"money": func(c int64) string { return qbo.Money(c).String() },
+	// panels draws a screen's panels in the viewer's order (layouts.go).
+	"panels":     func(d any, screen string) (template.HTML, error) { return drawPanelsFn(d, screen) },
+	"stylesheet": func() string { return modulekit.CoreStylesheet },
 	"when": func(us int64) string {
 		if us == zero64 {
 			return ""
@@ -42,6 +45,8 @@ type Base struct {
 	CSRF        string `json:"-"`
 	Done        string `json:"-"`
 	Note        string `json:"note,omitempty"`
+	// Layout is the screen's panel arrangement, on the HTML page only.
+	Layout *screenLayout `json:"-"`
 }
 
 func (s *Server) base(ctx context.Context, v Viewer, r *http.Request) Base {
@@ -65,8 +70,11 @@ func (s *Server) page(f dataFunc, name string) http.HandlerFunc {
 			http.Error(w, msg, status)
 			return
 		}
+		data = s.withLayout(r, v, data)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'")
+		// 'self' lets the screen use the core's stylesheet, which draws the setup bar and
+		// the panels' Customize buttons.
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self' 'unsafe-inline'; form-action 'self'")
 		if err := pages.ExecuteTemplate(w, name+".html", data); err != nil {
 			s.log.Printf("render %s: %v", name, err)
 		}
@@ -440,8 +448,10 @@ func (s *Server) setupData(ctx context.Context, v Viewer, r *http.Request) (any,
 // MatterView is the matter tab.
 type MatterView struct {
 	Base
-	Matter Matter     `json:"matter"`
-	Lines  []BookLine `json:"lines"`
+	Matter  Matter     `json:"matter"`
+	Lines   []BookLine `json:"lines"`
+	Togavsu int64      `json:"togavsu_total_cents"`
+	InQBO   int64      `json:"qbo_total_cents"`
 }
 
 func (s *Server) matterData(ctx context.Context, v Viewer, r *http.Request) (any, error) {
@@ -467,8 +477,8 @@ func (s *Server) matterData(ctx context.Context, v Viewer, r *http.Request) (any
 		}
 		return nil, err
 	}
-	lines, _, _, err := s.bookLines(ctx, v, p, sn, rows, q, func(string) bool { return true })
-	return MatterView{Base: s.base(ctx, v, r), Matter: m, Lines: lines}, err
+	lines, tog, inQBO, err := s.bookLines(ctx, v, p, sn, rows, q, func(string) bool { return true })
+	return MatterView{Base: s.base(ctx, v, r), Matter: m, Lines: lines, Togavsu: tog, InQBO: inQBO}, err
 }
 
 // The defaults Create missing makes (section 3 of the spec). It never makes a bank.
