@@ -247,7 +247,7 @@ func (s *suite) get(who, path, tok string) coretest.Resp {
 }
 
 // act posts an agent action as JSON through the core's /m/ route as who.
-func (s *suite) act(who, action, tok string, body map[string]string) coretest.Resp {
+func (s *suite) act(who, action, tok string, body any) coretest.Resp {
 	s.t.Helper()
 	if body == nil {
 		body = map[string]string{}
