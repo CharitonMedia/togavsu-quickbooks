@@ -26,6 +26,18 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      # The core commits a module install with two-phase commit, so Postgres needs
+      # max_prepared_transactions above 0. A service container takes no command line,
+      # so the setting is written and the container restarted once.
+      - name: Prepared transactions on in Postgres
+        env:
+          PG_ID: ${{ job.services.postgres.id }}
+        run: |
+          until docker exec "$PG_ID" pg_isready -U togavsu -d togavsu_quickbooks -h 127.0.0.1 >/dev/null 2>&1; do sleep 1; done
+          docker exec "$PG_ID" psql -v ON_ERROR_STOP=1 -U togavsu -d togavsu_quickbooks -c "ALTER SYSTEM SET max_connections = 100" -c "ALTER SYSTEM SET max_prepared_transactions = 100"
+          docker restart "$PG_ID" >/dev/null
+          until docker exec "$PG_ID" pg_isready -U togavsu -d togavsu_quickbooks -h 127.0.0.1 >/dev/null 2>&1; do sleep 1; done
+          test "$(docker exec "$PG_ID" psql -U togavsu -d togavsu_quickbooks -Atc 'SHOW max_prepared_transactions')" = 100
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
         with:
           go-version-file: go.mod
@@ -35,14 +47,6 @@ jobs:
         run: go vet ./...
       - name: Wait for Postgres
         run: until pg_isready -h 127.0.0.1 -p 5432 -U togavsu; do sleep 1; done
-      # Module installs need two-phase commit, as the core's compose.yaml sets it.
-      - name: Turn on prepared transactions
-        run: |
-          id=$(docker ps -q --filter "ancestor=postgres:17")
-          docker exec "$id" psql -U togavsu -d postgres -c "ALTER SYSTEM SET max_prepared_transactions = 100"
-          docker restart "$id"
-          until pg_isready -h 127.0.0.1 -p 5432 -U togavsu; do sleep 1; done
-          test "$(docker exec "$id" psql -U togavsu -d postgres -Atc 'SHOW max_prepared_transactions')" = 100
       - name: go test
         run: go test -race -count=1 -timeout 0 ./...
       # The core's install check on the package, as the marketplace checks it: the

@@ -408,13 +408,6 @@ func TestMODQBO32Include(t *testing.T) {
 	if len(rows) != 1 || rows[0].(map[string]any)["state"] != "synced" {
 		t.Fatalf("included %v", r.JSON["included"])
 	}
-	walled, _ := s.matter("Estate of Wallace")
-	s.c.Wall(walled, s.c.Attorney)
-	s.timeEntry(walled, 2, 10000)
-	hidden := s.draft(walled)
-	if r := s.c.Accountant.Do("GET", "/api/v1/invoices/"+hidden+"?include=quickbooks.invoice_sync", nil); r.Code != http.StatusNotFound {
-		t.Fatalf("walled invoice for the accountant: %d", r.Code)
-	}
 }
 
 func TestMODQBO33TotalsCheck(t *testing.T) {

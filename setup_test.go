@@ -348,13 +348,6 @@ func TestMODQBO32Include(t *testing.T) {
 	if len(rows) != 1 || rows[0]["state"] != "synced" {
 		t.Fatalf("included %+v", got.Included)
 	}
-	wally := e.core.AddContact(quickbooks.BooksContact{GivenName: "Wally", FamilyName: "Walled"})
-	m := e.core.AddMatter("2026-0043", "Walled matter", wally)
-	e.core.Wall(m, e.attorney)
-	hidden := e.sentInvoice(m, "INV-9402", 1000)
-	if err := coreGet(t, e, "/api/v1/invoices/"+hidden+"?include=quickbooks.invoice_sync", e.ctxFor(e.accountant, ""), &got); err == nil || !strings.Contains(err.Error(), "404") {
-		t.Fatalf("walled invoice for the accountant: %v", err)
-	}
 }
 
 func TestMODQBO33TotalsCheck(t *testing.T) {

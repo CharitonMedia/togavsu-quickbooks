@@ -26,9 +26,6 @@ func (e *waitErr) Error() string { return "waiting on " + e.on }
 func (e *skipErr) Error() string { return "skipped: " + e.reason }
 func (e *failErr) Error() string { return e.code + ": " + e.msg }
 
-// errHidden is a record the books reader no longer returns (a walled matter).
-var errHidden = errors.New("hidden by a matter wall")
-
 const codeMapping = "mapping_invalid"
 
 // pass is one worker or reconcile pass: the settings, the connection and the resolved
@@ -433,7 +430,7 @@ func (p *pass) finish(ctx context.Context, r *Row, err error) error {
 			logged = logEntry{Op: "skip", Outcome: "ok", Message: se.reason}
 		}
 		r.State, r.SkipReason, r.WaitingOn, r.Attempts = stateSkipped, se.reason, "", zero
-	case errors.Is(err, errHidden) || isNotFound(err):
+	case isNotFound(err):
 		r.State, r.WaitingOn, r.Attempts, r.LastErrorCode, r.LastError = stateHidden, "", zero, "", ""
 	case errors.As(err, &fe):
 		r.State, r.WaitingOn, r.LastErrorCode, r.LastError = stateFailed, "", fe.code, fe.msg
