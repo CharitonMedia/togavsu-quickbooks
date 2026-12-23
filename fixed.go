@@ -22,6 +22,12 @@ var (
 	day    = 24 * hour
 )
 
+// layoutWait is how long a screen waits for the core to answer the viewer's layout. A
+// core that takes the connection and never answers must not hold the screen; past the
+// wait the screen draws its panels in the manifest's order, with no setup bar. It bounds
+// only the layout read, never the screen's data reads.
+var layoutWait = 3 * second
+
 var (
 	// firstGroup is the first capture group of a regexp submatch.
 	firstGroup = one

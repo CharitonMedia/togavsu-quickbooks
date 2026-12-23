@@ -32,7 +32,7 @@ func TestMODQBO01Install(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(scopes) != 10 || len(parsed.Permissions) != 10 {
+	if len(scopes) != 12 || len(parsed.Permissions) != 12 {
 		t.Fatalf("scopes %v", scopes)
 	}
 	for _, permission := range parsed.Permissions {

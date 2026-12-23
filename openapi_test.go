@@ -67,6 +67,9 @@ func TestOpenAPIListsEveryAPIRoute(t *testing.T) {
 	for _, a := range actions {
 		want(http.MethodPost, "/api/"+a.path)
 	}
+	for _, lc := range layoutCalls {
+		want(lc.method, "/api/"+lc.path)
+	}
 	// A route registered with a literal pattern outside the two tables must be listed
 	// too, and a pattern built any other way must go through the tables.
 	for _, pat := range registeredPatterns(t) {
@@ -74,8 +77,8 @@ func TestOpenAPIListsEveryAPIRoute(t *testing.T) {
 			continue
 		}
 		if strings.HasSuffix(pat, "+") {
-			if pat != "GET /api/+" && pat != "POST /api/+" {
-				t.Errorf("route %q is built outside reads() and actions", pat)
+			if pat != "GET /api/+" && pat != "POST /api/+" && pat != "DELETE /api/+" {
+				t.Errorf("route %q is built outside reads(), actions and layoutCalls", pat)
 			}
 			continue
 		}

@@ -42,7 +42,7 @@ An admin does every step. The module starts on Intuit's sandbox; the firm's real
 
 1. In the Intuit developer portal, make an app and copy its client ID and client secret.
 2. Install the module from **Administrative > Modules and marketplace**, or download `quickbooks.signed.json` from this repository's release page and use **Install from a file**.
-3. Approve all ten permissions, every one required, and the four Intuit addresses.
+3. Approve all twelve permissions, every one required, and the four Intuit addresses.
 4. On the QuickBooks Sync card, fill in the client ID, the sync start date, and the account and item mapping (below).
 5. Open **QuickBooks setup** from the home screen and register the redirect URI it shows in your Intuit app. It looks like `https://<your Togavsu address>/m/quickbooks/oauth/callback`.
 6. Paste the client secret into **Client secret** on that tab and save. Togavsu keeps it encrypted with the QuickBooks sign-in tokens.

@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	quickbooks "github.com/CharitonMedia/togavsu-quickbooks"
 	"github.com/CharitonMedia/togavsu-quickbooks/qbo"
+	"github.com/CharitonMedia/togavsu/pkg/modulekit/coretest"
 )
 
 // Account and item ids in fake.SampleChart: 4 Undeposited Funds, 35 Operating Checking,
@@ -356,6 +358,8 @@ func TestPaymentRefundPostsNet(t *testing.T) {
 	if b := s.qb.InvoiceBalance(realmA, s.invoiceRow(inv).QBOID); int64(b) != cents(s.invoice(inv), "balance_due_cents") {
 		t.Fatalf("balance %v want %d", b, cents(s.invoice(inv), "balance_due_cents"))
 	}
+	invQBO := cents(s.invoice(inv), "total_cents") // synced, so QuickBooks holds the whole invoice
+	s.matterTotals("partial refund", p, 20000, invQBO+20000)
 	s.refund(p, 20000)
 	s.deliver()
 	if !s.qb.Voided(realmA, qbo.KindPayment, pr.QBOID) {
@@ -366,5 +370,25 @@ func TestPaymentRefundPostsNet(t *testing.T) {
 	}
 	if r := s.paymentRow(p); r.State != "synced" {
 		t.Fatalf("payment row %+v", r)
+	}
+	s.matterTotals("full refund", p, 0, invQBO)
+}
+
+// matterTotals checks the matter tab's payment line and its In QuickBooks total against
+// what QuickBooks holds.
+func (s *suite) matterTotals(step, payment string, wantPay, wantQBO int64) {
+	s.t.Helper()
+	v := decode[quickbooks.MatterView](s.t, s.get(coretest.Admin, "/api/matter", s.ctxFor(coretest.Admin, s.c.Open)))
+	found := false
+	for _, l := range v.Lines {
+		if l.Kind == "payment" && l.ID == payment {
+			found = true
+			if l.AmountCents != wantPay || l.QBOCents != wantPay {
+				s.t.Fatalf("%s: payment line amount %d, in QuickBooks %d; want %d", step, l.AmountCents, l.QBOCents, wantPay)
+			}
+		}
+	}
+	if !found || v.InQBO != wantQBO {
+		s.t.Fatalf("%s: payment line found %v, In QuickBooks %d, want %d", step, found, v.InQBO, wantQBO)
 	}
 }

@@ -163,7 +163,7 @@ func TestMODQBO22MappingInvalid(t *testing.T) {
 func TestMODQBO23NoCoreWrites(t *testing.T) {
 	e := newEnv(t)
 	for _, s := range e.core.Granted {
-		if !strings.HasSuffix(s, ":read") && s != "notifications:write" && s != "module_secrets:write" {
+		if !strings.HasSuffix(s, ":read") && s != "notifications:write" && s != "module_secrets:write" && s != "layouts:write" {
 			t.Fatalf("write scope %s", s)
 		}
 	}

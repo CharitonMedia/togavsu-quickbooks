@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -86,6 +86,8 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /oauth/callback", s.oauthCallback)
 	m.HandleFunc("POST /events", s.events)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
+	s.layoutRoutes(m)
+	s.layoutAPIRoutes(m)
 	return m
 }
 
@@ -119,10 +121,13 @@ func contextToken(r *http.Request) string {
 	return ""
 }
 
+// errNoViewer is a request with no context token, or one that names no viewer.
+var errNoViewer = errors.New("no valid context token")
+
 func (s *Server) viewer(r *http.Request) (Viewer, error) {
 	tok := contextToken(r)
 	if tok == "" {
-		return Viewer{}, fmt.Errorf("no context token")
+		return Viewer{}, errNoViewer
 	}
 	return s.core.verify(r.Context(), tok)
 }

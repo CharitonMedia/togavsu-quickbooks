@@ -177,7 +177,7 @@ func TestMODQBO23NoCoreWrites(t *testing.T) {
 			wantNetwork[scope] = true
 			continue
 		}
-		if !strings.HasSuffix(scope, ":read") && scope != "notifications:write" && scope != "module_secrets:write" {
+		if !strings.HasSuffix(scope, ":read") && scope != "notifications:write" && scope != "module_secrets:write" && scope != "layouts:write" {
 			t.Fatalf("write scope %s", scope)
 		}
 	}
@@ -368,6 +368,8 @@ func TestMODQBO27Customers(t *testing.T) {
 	}
 }
 
+// A billing address change arrives as contact.address_added or contact.address_updated,
+// naming the address row, not the contact; the customer in QBO still follows it.
 func TestCustomerFollowsAddressChange(t *testing.T) {
 	s := newConnected(t)
 	s.postTrust(s.c.Open, "deposit", 1000, "Retainer")
