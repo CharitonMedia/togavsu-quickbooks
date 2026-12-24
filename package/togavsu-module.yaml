@@ -175,7 +175,9 @@ help:
         1. Create an app in the Intuit developer portal and copy its client ID into the
            module's settings (Settings on the QuickBooks Sync card under **Administrative >
            Modules and marketplace**).
-        2. Register the redirect URI the setup tab shows in the Intuit app.
+        2. Register the redirect URI in the Intuit app. Register exactly the address the
+           setup tab shows now. An earlier version could show a wrong address; if you
+           registered that one, replace it.
         3. Paste the app's client secret into the **Client secret** field on the setup tab
            and save. Togavsu keeps the secret encrypted; the tab only shows whether it is
            set.

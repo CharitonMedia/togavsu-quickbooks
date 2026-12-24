@@ -305,6 +305,38 @@ func TestMODQBO25NightlyFindsMissedEvents(t *testing.T) {
 	}
 }
 
+// A firm can set the largest API page below the number of records it holds. The lists
+// still read every page.
+func TestListsFollowFirmPageSize(t *testing.T) {
+	const invoices = 30
+	s := newConnected(t)
+	want := map[string]bool{}
+	for range invoices {
+		want[s.sentInvoice(s.c.Open, 1, 10000)] = true
+	}
+	s.c.Admin.Must(http.StatusOK, "PATCH", "/api/v1/settings/api.max_page_size", map[string]any{"value": 25})
+	if r := s.c.Admin.Do("GET", "/api/v1/invoices?limit=26", nil); r.Code == http.StatusOK {
+		t.Fatal("the core took a page above api.max_page_size")
+	}
+	// No event is delivered, so only the reconcile's own read can find the invoices.
+	s.syncNow()
+	for inv := range want {
+		if r := s.invoiceRow(inv); r.State != "synced" {
+			t.Fatalf("invoice %s after the reconcile: %+v", inv, r)
+		}
+	}
+	books := decode[quickbooks.BooksView](t, s.get(coretest.Accountant, "/api/books", s.ctxFor(coretest.Accountant, "")))
+	got := map[string]bool{}
+	for _, l := range books.Lines {
+		if want[l.ID] {
+			got[l.ID] = true
+		}
+	}
+	if len(got) != invoices {
+		t.Fatalf("the books screen lists %d of %d invoices", len(got), invoices)
+	}
+}
+
 func TestMODQBO26Drift(t *testing.T) {
 	s := newConnected(t)
 	inv := s.sentInvoice(s.c.Open, 20, 5000)
