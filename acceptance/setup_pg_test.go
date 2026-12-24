@@ -224,16 +224,34 @@ func TestMODQBO04OAuth(t *testing.T) {
 	if !strings.Contains(setupPage.Body, `target="_blank" rel="noopener" data-connect`) {
 		t.Fatalf("setup page %s", setupPage.Body)
 	}
+	// The return address is the one the browser used, not the module's own address.
+	core, err := url.Parse(s.c.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	redirect := "https://" + core.Host + "/m/quickbooks/oauth/callback"
+	if !strings.Contains(setupPage.Body, "<code>"+redirect+"</code>") {
+		t.Fatalf("the setup tab does not show %s: %s", redirect, setupPage.Body)
+	}
 	setup := decode[quickbooks.SetupView](t, s.get(coretest.Admin, "/api/setup", admin))
+	if setup.RedirectURI != redirect {
+		t.Fatalf("setup redirect URI %q, want %q", setup.RedirectURI, redirect)
+	}
 	start := browser.Do("GET", "/m/"+id+"/"+setup.ConnectURL, nil)
 	loc, _ := url.Parse(start.Loc)
 	if start.Code != http.StatusFound || loc == nil || loc.Host != "appcenter.intuit.com" {
 		t.Fatalf("start %d %s", start.Code, start.Loc)
 	}
+	if got := loc.Query().Get("redirect_uri"); got != redirect {
+		t.Fatalf("redirect_uri sent to Intuit %q, want %q", got, redirect)
+	}
 	state := loc.Query().Get("state")
 	cb := browser.Do("GET", "/m/"+id+"/oauth/callback?"+url.Values{"state": {state}, "code": {s.qb.IssueCode(realmA)}, "realmId": {realmA}}.Encode(), nil)
 	if cb.Code != http.StatusOK {
 		t.Fatalf("callback %d %s", cb.Code, cb.Body)
+	}
+	if got := s.qb.Exchanged; len(got) != 1 || got[0] != "synthetic-client "+redirect {
+		t.Fatalf("code exchanges %q, want one with %s", got, redirect)
 	}
 	mod := s.c.ModuleClient(id)
 	secret := func(name string) string {

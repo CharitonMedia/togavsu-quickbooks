@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -36,7 +35,6 @@ func isNotFound(err error) bool {
 type core struct {
 	base, token string
 	hc          *http.Client
-	pageLimit   int
 }
 
 // do calls the core with the module token and, for a viewer call, the frame's context
@@ -88,12 +86,12 @@ type page[T any] struct {
 	} `json:"page"`
 }
 
-// listAll reads every page of a core list.
+// listAll reads every page of a core list. It sends no limit: the core then uses the
+// firm's own page size, and refuses a limit above the firm's maximum.
 func listAll[T any](ctx context.Context, c *core, path string, q url.Values, contextToken string) ([]T, error) {
 	if q == nil {
 		q = url.Values{}
 	}
-	q.Set("limit", strconv.Itoa(c.pageLimit))
 	var out []T
 	for {
 		var p page[T]

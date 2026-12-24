@@ -22,7 +22,6 @@ type limitFacts struct {
 	CDCLookbackDays int   `json:"cdc_lookback_days"`
 	PaymentRefChars int   `json:"payment_ref_max_chars"`
 	EventBodyBytes  int64 `json:"event_body_max_bytes"`
-	CorePageLimit   int   `json:"core_page_limit"`
 	RequestIDChars  int   `json:"request_id_max_chars"`
 }
 

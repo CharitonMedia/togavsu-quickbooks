@@ -61,7 +61,7 @@ func New(c Config) *Server {
 		c.QBO = &qbo.HTTPProvider{Endpoints: qbo.IntuitEndpoints(), HTTP: c.HTTP, PerMinute: limits().PerMinute,
 			Concurrent: limits().Concurrent, Now: c.Now}
 	}
-	return &Server{c: c, core: &core{base: c.Core, token: c.Token, hc: c.HTTP, pageLimit: limits().CorePageLimit},
+	return &Server{c: c, core: &core{base: c.Core, token: c.Token, hc: c.HTTP},
 		store: &store{db: c.DB}, log: log.New(c.Log, "quickbooks ", zero)}
 }
 
