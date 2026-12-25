@@ -3,7 +3,7 @@ module github.com/CharitonMedia/togavsu-quickbooks
 go 1.27
 
 require (
-	github.com/CharitonMedia/togavsu v1.0.1-rc.3.0.20261224135322-0d37c6084939
+	github.com/CharitonMedia/togavsu v1.0.1-rc.3.0.20261225045716-a066ac008832
 	github.com/jackc/pgx/v5 v5.13.0
 )
 

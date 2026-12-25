@@ -61,7 +61,7 @@ func TestBrowserFormsUseFrameCSRF(t *testing.T) {
 
 func TestMODQBO01Install(t *testing.T) {
 	s := newSuite(t)
-	if dep := s.c.Last(id); dep.Version != "1.0.2" || !s.c.SchemaExists(id) {
+	if dep := s.c.Last(id); dep.Version != "1.0.3" || !s.c.SchemaExists(id) {
 		t.Fatalf("deployment %+v", dep)
 	}
 	installed := 0
