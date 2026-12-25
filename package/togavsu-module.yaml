@@ -2,7 +2,7 @@
 # Togavsu is the system of record; the module never writes a Togavsu money record.
 id: quickbooks
 name: QuickBooks Sync
-version: "1.0.2"
+version: "1.0.3"
 author: Chariton Media
 homepage: https://github.com/CharitonMedia/togavsu-quickbooks
 license: Same as Togavsu
