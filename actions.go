@@ -389,7 +389,7 @@ func (s *Server) openapi(w http.ResponseWriter, _ *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"openapi": "3.0.3",
-		"info":    map[string]string{"title": "QuickBooks Sync", "version": "1.0.3"},
+		"info":    map[string]string{"title": "QuickBooks Sync", "version": "1.0.4"},
 		"servers": []map[string]string{{"url": "/m/" + ID}},
 		"paths":   paths,
 	})
