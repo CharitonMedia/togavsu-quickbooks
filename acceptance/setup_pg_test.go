@@ -50,8 +50,13 @@ func TestBrowserFormsUseFrameCSRF(t *testing.T) {
 		}
 	}
 	form := url.Values{"context": {tok}, "csrf": {csrf}, "client_secret": {s.clientSecret}}
-	if r := s.c.Admin.Do("POST", path, form, "X-CSRF-Token", ""); r.Code != http.StatusSeeOther {
-		t.Fatalf("browser form: %d %s", r.Code, r.Body)
+	r := s.c.Admin.Do("POST", path, form, "X-CSRF-Token", "")
+	// The action answers with the navigate page (E07): the frame's parent opens the
+	// setup tab, where the core issues a fresh token and copies the return state
+	// back. No 303 with the form's own token, and no redirect anywhere.
+	if r.Code != http.StatusOK || r.Loc != "" || !strings.Contains(r.Body, `type: "togavsu:navigate"`) ||
+		!strings.Contains(r.Body, "/modules/"+id+"/tabs/setup") || !strings.Contains(r.Body, "Client secret saved.") {
+		t.Fatalf("browser form: %d %s %s", r.Code, r.Loc, r.Body)
 	}
 	setup := decode[quickbooks.SetupView](t, s.get(coretest.Admin, "/api/setup", tok))
 	if !setup.SecretSet {

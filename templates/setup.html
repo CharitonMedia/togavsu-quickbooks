@@ -4,7 +4,7 @@
 {{panels . "setup"}}
 {{template "foot"}}
 {{define "setup.connection"}}<p>Register this redirect URI in the Intuit app: <code>{{.RedirectURI}}</code></p>
-<p>Connection: {{.Connection.State}}{{if .Connection.CompanyName}}, {{.Connection.CompanyName}} (realm {{.Connection.RealmID}}){{end}}{{if .Connection.LastError}}. {{.Connection.LastError}}{{end}}</p>
+<p data-connection-state="{{.Connection.State}}">Connection: {{connLabel .Connection.State}}{{if .Connection.CompanyName}}, {{.Connection.CompanyName}} (realm {{.Connection.RealmID}}){{end}}{{if .Connection.LastError}}. {{.Connection.LastError}}{{end}}</p>
 {{if .CanAct}}
 {{if .ConnectURL}}<p><a href="{{.ConnectURL}}" target="_blank" rel="noopener" data-connect>Connect to QuickBooks</a> (opens its own window)</p>
 {{else}}<p>Connect needs the client ID in the module settings and the client secret below.</p>{{end}}

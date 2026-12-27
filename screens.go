@@ -22,6 +22,10 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	// panels draws a screen's panels in the viewer's order (layouts.go).
 	"panels":     func(d any, screen string) (template.HTML, error) { return drawPanelsFn(d, screen) },
 	"stylesheet": func() string { return modulekit.CoreStylesheet },
+	// bridge is the client half of the CORE-09 frame bridge, inline on every screen,
+	// allowed by the per-render CSP nonce (bridge.go).
+	"bridge":    func() template.JS { return template.JS(bridgeJS) },
+	"connLabel": connLabel,
 	"when": func(us int64) string {
 		if us == zero64 {
 			return ""
@@ -45,6 +49,12 @@ type Base struct {
 	CSRF        string `json:"-"`
 	Done        string `json:"-"`
 	Note        string `json:"note,omitempty"`
+	// Nonce gates the screen's one inline bridge script (bridge.go); page() sets it
+	// from the request context and allows it in the screen's CSP.
+	Nonce string `json:"-"`
+	// Return is the page's own query, without the context token and the last action's
+	// notice: the state an action's form carries so its return keeps it (E07).
+	Return string `json:"-"`
 	// Layout is the screen's panel arrangement, on the HTML page only.
 	Layout *screenLayout `json:"-"`
 }
@@ -54,16 +64,42 @@ func (s *Server) base(ctx context.Context, v Viewer, r *http.Request) Base {
 	if st, err := s.settings(ctx); err == nil {
 		env = st.Environment
 	}
-	return Base{Sandbox: env == "sandbox", Environment: env, Context: v.Token, CSRF: r.Header.Get(modulekit.FrameSessionCSRFHeader), Done: r.URL.Query().Get("done")}
+	return Base{Sandbox: env == "sandbox", Environment: env, Context: v.Token, CSRF: r.Header.Get(modulekit.FrameSessionCSRFHeader),
+		Done: r.URL.Query().Get("done"), Nonce: frameNonceFrom(ctx), Return: returnState(r)}
+}
+
+// connLabel says a connection state in plain words, so a missing QuickBooks connection
+// never reads like a signed-out user. The raw state stays in the JSON views.
+func connLabel(state string) string {
+	switch state {
+	case "connected":
+		return "Connected"
+	case "reconnect_needed":
+		return "Needs reconnect"
+	default:
+		return "Not connected"
+	}
 }
 
 func (s *Server) page(f dataFunc, name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v, err := s.viewer(r)
 		if err != nil {
-			http.Error(w, "open this page through Togavsu", http.StatusUnauthorized)
+			status, msg := viewerErrStatus(err)
+			if status == http.StatusUnauthorized {
+				// The frame's token is gone — stale, used or forged — or the request
+				// never carried one. That is not a sign-out the module can perform: in
+				// the frame the page asks the parent for a fresh token and reopens
+				// itself with the state it had; outside a frame it says how to get back
+				// in. A core that can't be reached stays an outage answer.
+				s.recoverScreen(w, r, name)
+				return
+			}
+			http.Error(w, msg, status)
 			return
 		}
+		nonce := frameNonce()
+		r = r.WithContext(withFrameNonce(r.Context(), nonce))
 		data, err := f(r.Context(), v, r)
 		if err != nil {
 			status, msg := statusOf(err)
@@ -72,13 +108,30 @@ func (s *Server) page(f dataFunc, name string) http.HandlerFunc {
 		}
 		data = s.withLayout(r, v, data)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		// 'self' lets the screen use the core's stylesheet, which draws the setup bar and
-		// the panels' Customize buttons.
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self' 'unsafe-inline'; form-action 'self'")
+		// 'self' lets the screen use the core's stylesheet, which draws the setup bar
+		// and the panels' Customize buttons; the nonce allows the one inline bridge
+		// script (E07), and nothing else may run.
+		w.Header().Set("Content-Security-Policy", bridgeCSP(nonce))
 		if err := pages.ExecuteTemplate(w, name+".html", data); err != nil {
 			s.log.Printf("render %s: %v", name, err)
 		}
 	}
+}
+
+// recoverScreen answers a screen whose context token the core refused: the recovery
+// page (bridge.go) that reopens the screen with a fresh token in a frame, and keeps
+// the plain guidance outside one. A repeated refusal after one retry stops looping.
+func (s *Server) recoverScreen(w http.ResponseWriter, r *http.Request, name string) {
+	alreadyRetried := r.URL.Query().Get(recoveredParam) != ""
+	message := "QuickBooks is checking this page again."
+	if alreadyRetried {
+		message = "QuickBooks could not verify the refreshed page check. Open QuickBooks again from Togavsu, or use the link below."
+	}
+	unframed := "This QuickBooks page's check has expired. Open it from Togavsu again."
+	if contextToken(r) == "" {
+		unframed = "open this page through Togavsu"
+	}
+	s.recoveryPage(w, r, recoveryLink(name, r), message, unframed, nil, alreadyRetried)
 }
 
 func (s *Server) api(f dataFunc) http.HandlerFunc {

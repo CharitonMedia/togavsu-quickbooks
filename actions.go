@@ -210,7 +210,8 @@ func itoa(n int) string {
 func (s *Server) authorize(r *http.Request, a action) (Viewer, error) {
 	v, err := s.viewer(r)
 	if err != nil {
-		return Viewer{}, errStatus(http.StatusUnauthorized, "a context token is required")
+		status, msg := viewerErrStatus(err)
+		return Viewer{}, errStatus(status, msg)
 	}
 	if !v.Has(a.roles...) {
 		return Viewer{}, errStatus(http.StatusForbidden, "only "+strings.Join(a.roles, " or ")+" can do this")
@@ -236,12 +237,35 @@ func (s *Server) formAction(a action) http.HandlerFunc {
 		}
 		msg, err := s.perform(r, a, r.PostForm)
 		if err != nil {
+			if status, _ := statusOf(err); status == http.StatusUnauthorized {
+				// The core refused the frame's token before the action ran — the only
+				// 401 in perform is the viewer check — so the change was not made and
+				// sending the same form once more with a fresh token is safe. The old
+				// answer, a plain 401, left the frame at a dead end; this one asks the
+				// frame's parent for a fresh token and resubmits once (bridge.go).
+				alreadyRetried := r.PostForm.Get(recoveredParam) != ""
+				message := "The page's check had expired; QuickBooks is trying the change once more."
+				if alreadyRetried {
+					message = "This change was not made: QuickBooks could not verify the refreshed page check. Open QuickBooks again from Togavsu, or use the link below."
+				}
+				s.recoveryPage(w, r, recoveryLink(a.tab, r),
+					message,
+					"This change was not made: the page's check had expired. Open QuickBooks through Togavsu and try again.",
+					r.PostForm, alreadyRetried)
+				return
+			}
 			status, m := statusOf(err)
 			http.Error(w, m, status)
 			return
 		}
-		q := url.Values{"context": {contextToken(r)}, "done": {msg}}
-		http.Redirect(w, r, a.tab+"?"+q.Encode(), http.StatusSeeOther)
+		// The action ran. The old answer — a 303 to the tab carrying the form's own
+		// token — landed the frame on that token once it went stale, and the staff
+		// frame sandbox forbids the module navigating the top window itself. The page
+		// instead asks the frame's parent (the core's bridge) to open the tab, where
+		// the core issues a fresh token and copies the return state back into the
+		// frame (bridge.go). A frame-less open keeps the old-style address as the
+		// fallback.
+		s.navigateResponse(w, r, a, msg)
 	}
 }
 

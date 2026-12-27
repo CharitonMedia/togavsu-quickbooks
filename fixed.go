@@ -28,6 +28,11 @@ var (
 // only the layout read, never the screen's data reads.
 var layoutWait = 3 * second
 
+// recoveryWait is how long a recovery page waits for the frame's parent to answer a
+// fresh token. Past the wait the page says so and offers the way back in, rather than
+// leaving the reader waiting on an answer that may never come.
+var recoveryWait = 5 * second
+
 var (
 	// firstGroup is the first capture group of a regexp submatch.
 	firstGroup = one
