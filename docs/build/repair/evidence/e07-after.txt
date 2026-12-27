@@ -1,0 +1,177 @@
+POST /sync-now (valid token), E07 code
+  status: 200
+  Location: 
+  CSP: default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'nonce-025a6ce31adb1a6cb6554ffed0018b6d65edccca579faafa'; form-action 'self'
+  body:
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>QuickBooks</title>
+<script nonce="025a6ce31adb1a6cb6554ffed0018b6d65edccca579faafa">
+(function () {
+  var page = "/modules/quickbooks/tabs/books";
+  var params = {"done":"Reconciled 0 records.","status":"failed"};
+  var fallback = "books?context=ctx_470808d580dc5387a143df0372b86f5a\u0026done=Reconciled+0+records.\u0026status=failed";
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ type: "togavsu:navigate", page: page, params: params }, "*");
+  } else {
+    window.location.replace(fallback);
+  }
+})();
+</script>
+</head><body>
+<p>Reconciled 0 records.</p>
+<p><a href="books?context=ctx_470808d580dc5387a143df0372b86f5a&amp;done=Reconciled&#43;0&#43;records.&amp;status=failed">Continue to QuickBooks</a></p>
+</body></html>
+
+POST /sync-now (stale token), E07 code
+  status: 401
+  Location: 
+  body:
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>QuickBooks</title>
+<script nonce="d883bd03ed7e66fa40f31a8785763f619e03c668425a2180">
+(function () {
+  var framed = !!(window.parent && window.parent !== window);
+  var msg = document.getElementById("msg");
+  var fields = {"context":"stale000000000000000000000000000000000000000000000000000000","return":"status=failed"};
+  if (!framed) {
+    msg.textContent = "This change was not made: the page's check had expired. Open QuickBooks through Togavsu and try again.";
+    return;
+  }
+  var rid = "d883bd03ed7e66fa40f31a8785763f619e03c668425a2180";
+  window.addEventListener("message", function (ev) {
+    var d = ev.data;
+    if (!d || typeof d !== "object" || d.request_id !== rid) { return; }
+    if (d.type === "togavsu:context.token" && d.token) {
+      if (fields) {
+        
+        
+        var form = document.createElement("form");
+        form.method = "post";
+        form.action = window.location.pathname;
+        for (var name in fields) {
+          if (!Object.prototype.hasOwnProperty.call(fields, name)) { continue; }
+          var input = document.createElement("input");
+          input.type = "hidden";
+          input.name = name;
+          input.value = name === "context" ? d.token : fields[name];
+          form.appendChild(input);
+        }
+        document.body.appendChild(form);
+        form.submit();
+      } else {
+        var q = new URLSearchParams(window.location.search);
+        q.set("context", d.token);
+        window.location.replace(window.location.pathname + "?" + q.toString());
+      }
+    } else if (d.type === "togavsu:context.error" && d.code === "session_expired") {
+      msg.textContent = "Your Togavsu session has expired. Sign in to Togavsu, then open QuickBooks again — or use the link below.";
+    }
+  });
+  window.parent.postMessage({ type: "togavsu:context.refresh", request_id: rid }, "*");
+  window.setTimeout(function () {
+    msg.textContent = "Togavsu did not answer the fresh check. Open QuickBooks again from Togavsu, or use the link below.";
+  },  5000 );
+})();
+</script>
+</head><body>
+<h1>QuickBooks</h1>
+<p id="msg">The page&#39;s check had expired; QuickBooks is trying the change once more.</p>
+<p><a href="/modules/quickbooks/tabs/books" target="_blank" rel="noopener">Open QuickBooks in a new window</a></p>
+</body></html>
+
+GET /books?context=<stale>&status=synced, E07 code
+  status: 401
+  body:
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>QuickBooks</title>
+<script nonce="1caeefab92912fd11053384542347ce0365fa0fdf1620b69">
+(function () {
+  var framed = !!(window.parent && window.parent !== window);
+  var msg = document.getElementById("msg");
+  var fields = null;
+  if (!framed) {
+    msg.textContent = "This QuickBooks page's check has expired. Open it from Togavsu again.";
+    return;
+  }
+  var rid = "1caeefab92912fd11053384542347ce0365fa0fdf1620b69";
+  window.addEventListener("message", function (ev) {
+    var d = ev.data;
+    if (!d || typeof d !== "object" || d.request_id !== rid) { return; }
+    if (d.type === "togavsu:context.token" && d.token) {
+      if (fields) {
+        
+        
+        var form = document.createElement("form");
+        form.method = "post";
+        form.action = window.location.pathname;
+        for (var name in fields) {
+          if (!Object.prototype.hasOwnProperty.call(fields, name)) { continue; }
+          var input = document.createElement("input");
+          input.type = "hidden";
+          input.name = name;
+          input.value = name === "context" ? d.token : fields[name];
+          form.appendChild(input);
+        }
+        document.body.appendChild(form);
+        form.submit();
+      } else {
+        var q = new URLSearchParams(window.location.search);
+        q.set("context", d.token);
+        window.location.replace(window.location.pathname + "?" + q.toString());
+      }
+    } else if (d.type === "togavsu:context.error" && d.code === "session_expired") {
+      msg.textContent = "Your Togavsu session has expired. Sign in to Togavsu, then open QuickBooks again — or use the link below.";
+    }
+  });
+  window.parent.postMessage({ type: "togavsu:context.refresh", request_id: rid }, "*");
+  window.setTimeout(function () {
+    msg.textContent = "Togavsu did not answer the fresh check. Open QuickBooks again from Togavsu, or use the link below.";
+  },  5000 );
+})();
+</script>
+</head><body>
+<h1>QuickBooks</h1>
+<p id="msg">QuickBooks is checking this page again.</p>
+<p><a href="/modules/quickbooks/tabs/books" target="_blank" rel="noopener">Open QuickBooks in a new window</a></p>
+</body></html>
+
+GET /books (no token), E07 code
+  status: 401
+  unframed message kept: true
+
+GET /books?status=failed (valid token), E07 code
+  status: 200
+  CSP: default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'nonce-187bdc9d44c1e5dc722a4059cd4b48b68529813c52237844'; form-action 'self'
+  has bridged inline script: true
+  forms carry the return state: true
+
+GET /setup (no connection), E07 code
+  <p data-connection-state="disconnected">Connection: Not connected</p>
+
+GET /setup (no connection), E07 code
+  <p><a href="oauth/start?nonce=34d74ec5038e6fc6fc84104a44126eea82600e67aa304065" target="_blank" rel="noopener" data-connect>Connect to QuickBooks</a> (opens its own window)</p>
+
+GET oauth/start?nonce=20f459e4be7c8a3caf9e989741882dd1200ce68b11018b2e (link past its window), E07 code
+  status: 403
+  body:
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>QuickBooks</title></head><body>
+<h1>Connect link expired</h1><p data-notice="expired">This Connect link was used or has expired. Press Connect again on the QuickBooks setup tab.</p>
+<p><a href="/modules/quickbooks/tabs/setup" rel="noopener">Back to QuickBooks setup</a></p>
+</body></html>
+
+GET /oauth/callback (error=access_denied), E07 code
+  status: 400
+  body:
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>QuickBooks</title></head><body>
+<h1>Sign-in cancelled</h1><p data-notice="cancelled">You cancelled the QuickBooks sign-in. Nothing was connected. Press Connect again on the QuickBooks setup tab.</p>
+<p><a href="/modules/quickbooks/tabs/setup" rel="noopener">Back to QuickBooks setup</a></p>
+</body></html>
+
+GET /setup (refresh revoked), E07 code
+  <p data-connection-state="reconnect_needed">Connection: Needs reconnect, Sample Law Co (realm 9130350000000001). QuickBooks refused the saved sign-in (invalid_grant). Reconnect QuickBooks.</p>
+
+POST /sync-now (reconnect needed), E07 code
+  status: 200
+  done: Read the records; pushes wait until QuickBooks is connected.

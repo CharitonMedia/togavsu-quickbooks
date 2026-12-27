@@ -1,0 +1,27 @@
+POST /sync-now (valid token), HEAD code
+  status: 303
+  Location: /books?context=ctx_fe49615d92249cd5529bded04f283b9c&done=Reconciled+0+records.
+  CSP: 
+  body: 
+
+POST /sync-now (stale token), HEAD code
+  status: 401
+  Location: 
+  body: a context token is required
+
+GET /books?context=<stale>, HEAD code
+  status: 401
+  body: open this page through Togavsu
+
+GET /books (no token), HEAD code
+  status: 401
+  body: open this page through Togavsu
+
+
+GET /books (valid token), HEAD code headers
+  status: 200
+  CSP: default-src 'none'; style-src 'self' 'unsafe-inline'; form-action 'self'
+  has inline script: false
+
+GET /setup (no connection), HEAD code
+  <p>Connection: disconnected</p>
