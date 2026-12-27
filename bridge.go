@@ -93,6 +93,10 @@ var navigateTmpl = template.Must(template.New("navigate").Parse(`<!doctype html>
 // sandbox (allow-popups), where the core signs the window in if the session is gone.
 var recoverTmpl = template.Must(template.New("recover").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>QuickBooks</title>
+</head><body>
+<h1>QuickBooks</h1>
+<p id="msg">{{.Message}}</p>
+<p><a href="{{.TabLink}}" target="_blank" rel="noopener">Open QuickBooks in a new window</a></p>
 <script nonce="{{.Nonce}}">
 (function () {
   var framed = !!(window.parent && window.parent !== window);
@@ -103,23 +107,44 @@ var recoverTmpl = template.Must(template.New("recover").Parse(`<!doctype html>
     return;
   }
   var rid = "{{.Nonce}}";
+  var settled = false;
+  var timer = window.setTimeout(function () {
+    if (settled) { return; }
+    settled = true;
+    msg.textContent = "Togavsu did not answer the fresh check. Open QuickBooks again from Togavsu, or use the link below.";
+  }, {{.Wait}});
   window.addEventListener("message", function (ev) {
     var d = ev.data;
-    if (!d || typeof d !== "object" || d.request_id !== rid) { return; }
+    if (settled || !d || typeof d !== "object" || d.request_id !== rid) { return; }
     if (d.type === "togavsu:context.token" && d.token) {
+      settled = true;
+      window.clearTimeout(timer);
       if (fields) {
         // The action never ran (the core refused the page's old token), so the
         // same form goes once more, carrying the fresh token.
         var form = document.createElement("form");
         form.method = "post";
         form.action = window.location.pathname;
+        var hasContext = false;
         for (var name in fields) {
           if (!Object.prototype.hasOwnProperty.call(fields, name)) { continue; }
           var input = document.createElement("input");
           input.type = "hidden";
           input.name = name;
-          input.value = name === "context" ? d.token : fields[name];
+          if (name === "context") {
+            hasContext = true;
+            input.value = d.token;
+          } else {
+            input.value = fields[name];
+          }
           form.appendChild(input);
+        }
+        if (!hasContext) {
+          var ctx = document.createElement("input");
+          ctx.type = "hidden";
+          ctx.name = "context";
+          ctx.value = d.token;
+          form.appendChild(ctx);
         }
         document.body.appendChild(form);
         form.submit();
@@ -128,20 +153,19 @@ var recoverTmpl = template.Must(template.New("recover").Parse(`<!doctype html>
         q.set("context", d.token);
         window.location.replace(window.location.pathname + "?" + q.toString());
       }
-    } else if (d.type === "togavsu:context.error" && d.code === "session_expired") {
-      msg.textContent = "Your Togavsu session has expired. Sign in to Togavsu, then open QuickBooks again — or use the link below.";
+    } else if (d.type === "togavsu:context.error") {
+      settled = true;
+      window.clearTimeout(timer);
+      if (d.code === "session_expired") {
+        msg.textContent = "Your Togavsu session has expired. Sign in to Togavsu, then open QuickBooks again — or use the link below.";
+      } else {
+        msg.textContent = "Togavsu could not renew the page check. Open QuickBooks again from Togavsu, or use the link below.";
+      }
     }
   });
   window.parent.postMessage({ type: "togavsu:context.refresh", request_id: rid }, "*");
-  window.setTimeout(function () {
-    msg.textContent = "Togavsu did not answer the fresh check. Open QuickBooks again from Togavsu, or use the link below.";
-  }, {{.Wait}});
 })();
 </script>
-</head><body>
-<h1>QuickBooks</h1>
-<p id="msg">{{.Message}}</p>
-<p><a href="{{.TabLink}}" target="_blank" rel="noopener">Open QuickBooks in a new window</a></p>
 </body></html>`))
 
 // frameNonce is the per-render CSP nonce for an inline bridge script.
@@ -220,7 +244,7 @@ func (s *Server) navigateResponse(w http.ResponseWriter, r *http.Request, a acti
 // ran.
 func (s *Server) recoveryPage(w http.ResponseWriter, r *http.Request, link, message, unframed string, fields url.Values) {
 	var jsFields template.JS = "null"
-	if fields != nil && len(fields) > zero {
+	if fields != nil {
 		flat := map[string]string{}
 		for k, vs := range fields {
 			if len(vs) > zero {

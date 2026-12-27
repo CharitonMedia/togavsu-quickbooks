@@ -176,6 +176,10 @@ func TestE07StaleTokenRecovers(t *testing.T) {
 			t.Fatalf("the recovery page lacks %q: %s", want, r.body)
 		}
 	}
+	// the recovery script must follow #msg so getElementById("msg") resolves in browsers
+	if msgIdx, scriptIdx := strings.Index(r.body, `id="msg"`), strings.Index(r.body, `<script nonce=`); msgIdx < 0 || scriptIdx < msgIdx {
+		t.Fatalf("the recovery script ran before #msg: msg=%d script=%d", msgIdx, scriptIdx)
+	}
 	// the action never ran: the row waits, QuickBooks hears nothing
 	if row := e.invoiceRow(inv); row.State != "pending" {
 		t.Fatalf("the stale-token action ran: %+v", row)
@@ -183,9 +187,9 @@ func TestE07StaleTokenRecovers(t *testing.T) {
 	if n := e.writes(); n != 0 {
 		t.Fatalf("%d QuickBooks writes from a stale-token action", n)
 	}
-	// a form with no token at all recovers the same way
+	// a form with no token at all recovers by resubmitting a POST (fields is {}, not null)
 	r2 := e.formPost("/sync-now", url.Values{})
-	if r2.status != http.StatusUnauthorized || !strings.Contains(r2.body, `togavsu:context.refresh`) {
+	if r2.status != http.StatusUnauthorized || !strings.Contains(r2.body, `togavsu:context.refresh`) || !strings.Contains(r2.body, `var fields = {};`) {
 		t.Fatalf("tokenless sync-now: %d %s", r2.status, r2.body)
 	}
 	// the screen: the stale token in the address recovers into the screen itself
