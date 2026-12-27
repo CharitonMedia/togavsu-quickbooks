@@ -85,18 +85,23 @@ var navigateTmpl = template.Must(template.New("navigate").Parse(`<!doctype html>
 <p><a href="{{.FallbackHref}}">Continue to QuickBooks</a></p>
 </body></html>`))
 
+// recoveredParam marks a request that already went through one automatic bridge
+// refresh, so a repeated 401 stops looping and shows manual recovery guidance.
+const recoveredParam = "_recovered"
+
 // recoverTmpl answers a request whose context token the core refused. Neither the
 // action nor the page ran, so nothing is lost by trying once more: in a frame the
 // page asks the parent for a fresh token — the same form goes once more for an
-// action, the page reopens itself for a screen. An expired session cannot be
-// renewed from here; the page says so and offers a way back in that escapes the
-// sandbox (allow-popups), where the core signs the window in if the session is gone.
+// action, the page reopens itself for a screen. Each retry carries _recovered=1 so a
+// second refusal stops automatic recovery instead of looping. An expired session
+// cannot be renewed from here; the page says so and offers a way back in that escapes
+// the sandbox (allow-popups), where the core signs the window in if the session is gone.
 var recoverTmpl = template.Must(template.New("recover").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>QuickBooks</title>
 </head><body>
 <h1>QuickBooks</h1>
 <p id="msg">{{.Message}}</p>
-<p><a href="{{.TabLink}}" target="_blank" rel="noopener">Open QuickBooks in a new window</a></p>
+<p><a href="{{.TabLink}}" target="_blank" rel="noopener">Open QuickBooks in a new window</a></p>{{if .Auto}}
 <script nonce="{{.Nonce}}">
 (function () {
   var framed = !!(window.parent && window.parent !== window);
@@ -121,13 +126,13 @@ var recoverTmpl = template.Must(template.New("recover").Parse(`<!doctype html>
       window.clearTimeout(timer);
       if (fields) {
         // The action never ran (the core refused the page's old token), so the
-        // same form goes once more, carrying the fresh token.
+        // same form goes once more, carrying the fresh token and a retry marker.
         var form = document.createElement("form");
         form.method = "post";
         form.action = window.location.pathname;
         var hasContext = false;
         for (var name in fields) {
-          if (!Object.prototype.hasOwnProperty.call(fields, name)) { continue; }
+          if (!Object.prototype.hasOwnProperty.call(fields, name) || name === "_recovered") { continue; }
           var input = document.createElement("input");
           input.type = "hidden";
           input.name = name;
@@ -146,11 +151,17 @@ var recoverTmpl = template.Must(template.New("recover").Parse(`<!doctype html>
           ctx.value = d.token;
           form.appendChild(ctx);
         }
+        var marker = document.createElement("input");
+        marker.type = "hidden";
+        marker.name = "_recovered";
+        marker.value = "1";
+        form.appendChild(marker);
         document.body.appendChild(form);
         form.submit();
       } else {
         var q = new URLSearchParams(window.location.search);
         q.set("context", d.token);
+        q.set("_recovered", "1");
         window.location.replace(window.location.pathname + "?" + q.toString());
       }
     } else if (d.type === "togavsu:context.error") {
@@ -165,7 +176,7 @@ var recoverTmpl = template.Must(template.New("recover").Parse(`<!doctype html>
   });
   window.parent.postMessage({ type: "togavsu:context.refresh", request_id: rid }, "*");
 })();
-</script>
+</script>{{end}}
 </body></html>`))
 
 // frameNonce is the per-render CSP nonce for an inline bridge script.
@@ -207,7 +218,7 @@ func (s *Server) navigateResponse(w http.ResponseWriter, r *http.Request, a acti
 	params := url.Values{}
 	if ret, err := url.ParseQuery(r.PostForm.Get("return")); err == nil {
 		for k, vs := range ret {
-			if k == "context" || k == "done" {
+			if k == "context" || k == "done" || k == recoveredParam {
 				continue
 			}
 			params[k] = vs
@@ -241,8 +252,22 @@ func (s *Server) navigateResponse(w http.ResponseWriter, r *http.Request, a acti
 // core page the recovery offers as a way back in; unframed is the plain answer a
 // frame-less open keeps. fields, when set, is the action's form: it is sent once
 // more with the fresh token, because the core refused the old one before the action
-// ran.
-func (s *Server) recoveryPage(w http.ResponseWriter, r *http.Request, link, message, unframed string, fields url.Values) {
+// ran. When alreadyRetried is true, automatic refresh is skipped so the frame never
+// loops across page loads.
+func (s *Server) recoveryPage(w http.ResponseWriter, r *http.Request, link, message, unframed string, fields url.Values, alreadyRetried bool) {
+	if alreadyRetried {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'")
+		w.WriteHeader(http.StatusUnauthorized)
+		if err := recoverTmpl.Execute(w, map[string]any{
+			"Auto":    false,
+			"Message": message,
+			"TabLink": link,
+		}); err != nil {
+			s.log.Printf("render %s: %v", recoverTmpl.Name(), err)
+		}
+		return
+	}
 	var jsFields template.JS = "null"
 	if fields != nil {
 		flat := map[string]string{}
@@ -255,6 +280,7 @@ func (s *Server) recoveryPage(w http.ResponseWriter, r *http.Request, link, mess
 	}
 	nonce := frameNonce()
 	data := map[string]any{
+		"Auto":     true,
 		"Nonce":    nonce,
 		"Message":  message,
 		"Fields":   jsFields,
@@ -283,12 +309,12 @@ func recoveryLink(name string, r *http.Request) string {
 	return "/modules/" + ID + "/tabs/" + tab
 }
 
-// returnState is the page's own query without the context token and the last
-// action's notice: the state an action's return keeps.
+// returnState is the page's own query without the context token, the retry marker,
+// and the last action's notice: the state an action's return keeps.
 func returnState(r *http.Request) string {
 	q := url.Values{}
 	for k, vs := range r.URL.Query() {
-		if k == "context" || k == "done" {
+		if k == "context" || k == "done" || k == recoveredParam {
 			continue
 		}
 		q[k] = vs

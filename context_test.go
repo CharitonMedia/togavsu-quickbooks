@@ -92,7 +92,7 @@ func TestE07ScreensCarryTheBridge(t *testing.T) {
 func TestE07FormsCarryTheReturnState(t *testing.T) {
 	e := newEnv(t)
 	tok := e.ctxFor(e.admin, "")
-	r := e.get("/books?status=synced&month=2026-03&done=stale+notice&context="+tok, "")
+	r := e.get("/books?status=synced&month=2026-03&done=stale+notice&_recovered=1&context="+tok, "")
 	if r.status != http.StatusOK {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
@@ -192,16 +192,32 @@ func TestE07StaleTokenRecovers(t *testing.T) {
 	if r2.status != http.StatusUnauthorized || !strings.Contains(r2.body, `togavsu:context.refresh`) || !strings.Contains(r2.body, `var fields = {};`) {
 		t.Fatalf("tokenless sync-now: %d %s", r2.status, r2.body)
 	}
+	// a second refusal after recovery already ran stops automatic retries
+	r3 := e.formPost("/sync-now", url.Values{"context": {staleToken}, "return": {"status=failed"}, "_recovered": {"1"}})
+	if r3.status != http.StatusUnauthorized {
+		t.Fatalf("retried stale sync-now: %d %s", r3.status, r3.body)
+	}
+	if strings.Contains(r3.body, `togavsu:context.refresh`) || strings.Contains(r3.body, `<script`) {
+		t.Fatalf("retried stale sync-now looped automatic recovery: %s", r3.body)
+	}
+	if !strings.Contains(r3.body, "/modules/quickbooks/tabs/books") || !strings.Contains(r3.body, "could not verify") {
+		t.Fatalf("retried stale sync-now lacks manual guidance: %s", r3.body)
+	}
 	// the screen: the stale token in the address recovers into the screen itself
 	g := e.do(http.MethodGet, "/books?context="+staleToken+"&status=synced", "", nil, "")
 	if g.status != http.StatusUnauthorized {
 		t.Fatalf("stale screen: %d %s", g.status, g.body)
 	}
 	mustNotLogin(t, g)
-	for _, want := range []string{`togavsu:context.refresh`, `session_expired`, "/modules/quickbooks/tabs/books", "QuickBooks is checking this page again."} {
+	for _, want := range []string{`togavsu:context.refresh`, `session_expired`, `q.set("_recovered", "1")`, "/modules/quickbooks/tabs/books", "QuickBooks is checking this page again."} {
 		if !strings.Contains(g.body, want) {
 			t.Fatalf("the screen recovery lacks %q: %s", want, g.body)
 		}
+	}
+	// a retried screen refusal also stops automatic recovery
+	g2 := e.do(http.MethodGet, "/books?context="+staleToken+"&_recovered=1&status=synced", "", nil, "")
+	if g2.status != http.StatusUnauthorized || strings.Contains(g2.body, `togavsu:context.refresh`) || strings.Contains(g2.body, `<script`) {
+		t.Fatalf("retried stale screen looped automatic recovery: %d %s", g2.status, g2.body)
 	}
 	// no token at all keeps the plain guidance
 	n := e.do(http.MethodGet, "/books", "", nil, "")

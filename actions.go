@@ -210,7 +210,8 @@ func itoa(n int) string {
 func (s *Server) authorize(r *http.Request, a action) (Viewer, error) {
 	v, err := s.viewer(r)
 	if err != nil {
-		return Viewer{}, errStatus(http.StatusUnauthorized, "a context token is required")
+		status, msg := viewerErrStatus(err)
+		return Viewer{}, errStatus(status, msg)
 	}
 	if !v.Has(a.roles...) {
 		return Viewer{}, errStatus(http.StatusForbidden, "only "+strings.Join(a.roles, " or ")+" can do this")
@@ -241,11 +242,16 @@ func (s *Server) formAction(a action) http.HandlerFunc {
 				// 401 in perform is the viewer check — so the change was not made and
 				// sending the same form once more with a fresh token is safe. The old
 				// answer, a plain 401, left the frame at a dead end; this one asks the
-				// frame's parent for a fresh token and resubmits (bridge.go).
+				// frame's parent for a fresh token and resubmits once (bridge.go).
+				alreadyRetried := r.PostForm.Get(recoveredParam) != ""
+				message := "The page's check had expired; QuickBooks is trying the change once more."
+				if alreadyRetried {
+					message = "This change was not made: QuickBooks could not verify the refreshed page check. Open QuickBooks again from Togavsu, or use the link below."
+				}
 				s.recoveryPage(w, r, recoveryLink(a.tab, r),
-					"The page's check had expired; QuickBooks is trying the change once more.",
+					message,
 					"This change was not made: the page's check had expired. Open QuickBooks through Togavsu and try again.",
-					r.PostForm)
+					r.PostForm, alreadyRetried)
 				return
 			}
 			status, m := statusOf(err)

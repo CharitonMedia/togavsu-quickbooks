@@ -120,14 +120,18 @@ func (s *Server) page(f dataFunc, name string) http.HandlerFunc {
 
 // recoverScreen answers a screen whose context token the core refused: the recovery
 // page (bridge.go) that reopens the screen with a fresh token in a frame, and keeps
-// the plain guidance outside one.
+// the plain guidance outside one. A repeated refusal after one retry stops looping.
 func (s *Server) recoverScreen(w http.ResponseWriter, r *http.Request, name string) {
+	alreadyRetried := r.URL.Query().Get(recoveredParam) != ""
 	message := "QuickBooks is checking this page again."
+	if alreadyRetried {
+		message = "QuickBooks could not verify the refreshed page check. Open QuickBooks again from Togavsu, or use the link below."
+	}
 	unframed := "This QuickBooks page's check has expired. Open it from Togavsu again."
 	if contextToken(r) == "" {
 		unframed = "open this page through Togavsu"
 	}
-	s.recoveryPage(w, r, recoveryLink(name, r), message, unframed, nil)
+	s.recoveryPage(w, r, recoveryLink(name, r), message, unframed, nil, alreadyRetried)
 }
 
 func (s *Server) api(f dataFunc) http.HandlerFunc {
