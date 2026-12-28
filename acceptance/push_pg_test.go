@@ -201,13 +201,23 @@ func TestMODQBO13TrustShapes(t *testing.T) {
 
 func TestMODQBO14BelowZeroWithdrawal(t *testing.T) {
 	s := newConnected(t)
-	s.postTrust(s.c.Open, "deposit", 1000, "Small deposit")
-	wd := s.postTrust(s.c.Open, "withdrawal", 5000, "Overdrawn withdrawal")
+	deposit := s.postTrust(s.c.Open, "deposit", 1000, "Small deposit")
 	s.deliver()
-	if r := s.trustRow(wd); r.State != "synced" {
-		t.Fatalf("row %+v", r)
+	if r := s.trustRow(deposit); r.State != "synced" {
+		t.Fatalf("deposit row %+v", r)
 	}
-	if b := s.qb.Balances(realmA)["36"]; b != -4000 {
+	before := len(s.entities(qbo.KindJournalEntry))
+	r := s.c.Attorney.Do("POST", "/api/v1/trust-ledger", map[string]any{
+		"trust_account_id": s.trustAccount(), "client_id": s.clientOf(s.c.Open), "matter_id": s.c.Open,
+		"entry_type": "withdrawal", "amount_cents": 5000, "method": "check", "check_number": "1001", "description": "Insufficient funds"})
+	if r.Code != http.StatusConflict {
+		t.Fatalf("overdrawn withdrawal: %d, want 409", r.Code)
+	}
+	s.deliver()
+	if n := len(s.entities(qbo.KindJournalEntry)); n != before {
+		t.Fatalf("rejected withdrawal created a journal: %d != %d", n, before)
+	}
+	if b := s.qb.Balances(realmA)["36"]; b != 1000 {
 		t.Fatalf("trust bank %d", b)
 	}
 }
