@@ -133,120 +133,248 @@ help:
   pages:
     - id: overview
       title: QuickBooks sync
-      keywords: [quickbooks, accountant, books, sync]
+      keywords: [quickbooks, qbo, accountant, books, sync, bookkeeping, quickbooks online, invoices in quickbooks, payments in quickbooks, trust in quickbooks, not in quickbooks, sync now, monthly books, intuit, accounting]
       covers: [quickbooks.sync-status, /modules/quickbooks/tabs/books]
       body: |
-        QuickBooks Sync sends the firm's money records from Togavsu to QuickBooks Online.
-        Togavsu stays the system of record; nothing in QuickBooks ever changes Togavsu.
+        ### What QuickBooks Sync does
+        QuickBooks Sync sends the firm's money records from Togavsu to QuickBooks Online, so nobody types them twice. It goes one way. Togavsu stays the system of record, and nothing in QuickBooks ever changes Togavsu.
 
-        **Where to find it:** Home > QuickBooks, or the QuickBooks entry in the Money
-        section of the sidebar. Admins and accountants also get the **QuickBooks sync**
-        widget for the home screen.
+        Records post within seconds of a change. Each night it checks everything again, posts anything that was missed, and flags entries someone changed in QuickBooks.
 
-        What posts:
+        Bill, take payments, and record trust money in Togavsu as usual. Don't enter the same invoice or payment in QuickBooks too, or the books will count it twice.
 
-        - Billed contacts become QuickBooks customers, and follow later changes to the
-          client's name, billing address, email and phone.
-        - Sent invoices become invoices; write-offs become credit memos.
-        - Completed operating payments become payments; reversals void them. A partial
-          refund lowers the payment to what the firm kept, and a full refund voids it.
-        - Every trust ledger entry becomes a journal entry between the trust bank account
-          and the client trust liability account. A transfer to operating that pays no
-          invoice also credits the earned-from-trust income account.
-        - Expenses become purchases only when the admin picks purchases mode.
+        ### Where QuickBooks shows in Togavsu
+        - [QuickBooks](/modules/quickbooks/tabs/books), under Money in the sidebar: what synced, what failed, and this month's books. Admins and accountants can open it.
+        - [QuickBooks setup](/modules/quickbooks/tabs/setup), under Activity in the sidebar: the connection and the accounts. Accountants can look. Only admins can change it.
+        - **QuickBooks**, a tab on each matter: that matter's records. Admins, attorneys, and staff can open it.
+        - **QuickBooks sync**, a Home widget for admins and accountants.
 
-        Records post within seconds of the change, and a nightly reconcile finds anything
-        that was missed.
+        "The QuickBooks books view is for admins and accountants." means your role can't open that page. Use the matter's tab.
 
-        **Arranging the screens:** each person can arrange the QuickBooks, QuickBooks
-        setup, and matter QuickBooks tabs. Click **Customize** to move a panel up or down,
-        to the side column, or hide it, and **Save as** to keep a setup by name. Your
-        arrangement changes only your screens.
+        ### What gets posted to QuickBooks
+        - A client you've billed becomes a customer. Later changes to their name, billing address, email, or phone follow.
+        - A sent invoice becomes an invoice. A write-off becomes a credit memo. A voided invoice is voided.
+        - A completed operating payment becomes a payment. A partial refund lowers it to what the firm kept. A full refund or a reversal voids it.
+        - Every trust ledger entry becomes a journal entry.
+        - Expenses become purchases only if an admin turns that on. Otherwise they reach QuickBooks as lines on the invoice.
 
-        **Agent endpoints:** see the **Agent endpoints** page for the JSON API, context
-        tokens and the OpenAPI document.
+        ### What doesn't get posted to QuickBooks
+        QuickBooks Sync leaves these for you or your accountant to handle in QuickBooks:
+
+        - Draft invoices and pending payments. They post once they're sent or completed.
+        - Anything dated before the sync start date. Those rows show as skipped on the [QuickBooks](/modules/quickbooks/tabs/books) tab.
+        - Opening balances, bills from vendors, payroll, sales tax, and classes.
+        - Bank feeds and bank reconciliation.
+
+        It works with QuickBooks Online only, not QuickBooks Desktop. It never reads anything from QuickBooks into Togavsu.
+
+        ### Check whether an invoice or payment reached QuickBooks
+        Open the matter and click its **QuickBooks** tab. **Records** lists each invoice, payment, and trust entry with its state, and **Totals** adds them up. "Synced" means it's in QuickBooks. "Pending" means it's on its way or waiting for another record.
+
+        Admins and accountants can also open the [QuickBooks](/modules/quickbooks/tabs/books) tab. **Books for the month** compares Togavsu's total with what's in QuickBooks for the current month. It shows only this month. For an older record, use the matter's tab.
+
+        ### QuickBooks matched a client to the wrong customer, or added a number to the name
+        When a client is billed the first time, the sync looks in QuickBooks for a customer with exactly the same name and uses it. If there isn't one, it makes one.
+
+        QuickBooks won't allow the same name for a customer, a vendor, and an employee. When a vendor or employee already has the client's name, the new customer gets a short code after it, such as (0190f3c2). That's normal. Leave it as it is. If you rename the customer in QuickBooks, the sync puts its own name back the next time the client's details change in Togavsu.
     - id: connect
       title: Connecting QuickBooks
-      keywords: [connect, oauth, sandbox, intuit]
+      keywords: [connect, oauth, sandbox, intuit, connect quickbooks, reconnect quickbooks, disconnect, client id, client secret, redirect uri, sign-in expired, production, different company, reset sync, reconnect needed, pushes are paused]
       covers: [/modules/quickbooks/tabs/setup]
       body: |
-        **Where:** Home > QuickBooks setup. Only an admin can connect.
+        ### Connect QuickBooks for the first time
+        Only an admin can do this. You need the firm's QuickBooks sign-in and an app from the Intuit developer site.
 
-        1. Create an app in the Intuit developer portal and copy its client ID into the
-           module's settings (Settings on the QuickBooks Sync card under **Administrative >
-           Modules and marketplace**).
-        2. Register the redirect URI in the Intuit app. Register exactly the address the
-           setup tab shows now. An earlier version could show a wrong address; if you
-           registered that one, replace it.
-        3. Paste the app's client secret into the **Client secret** field on the setup tab
-           and save. Togavsu keeps the secret encrypted; the tab only shows whether it is
-           set.
-        4. Press **Connect**. Intuit's sign-in opens in its own window. Pick the company and
-           approve.
+        1. In the Intuit developer portal, create an app and copy its client ID and client secret.
+        2. On [Administrative > Modules and marketplace](/admin?tab=modules), find the QuickBooks Sync card. Fill in **Client ID of the firm's Intuit developer app** and set **Which QuickBooks Online API the connection uses** to production. Save.
+        3. Open [QuickBooks setup](/modules/quickbooks/tabs/setup) and copy the redirect URI it shows into the Intuit app, exactly.
+        4. Paste the secret into **Client secret** and click **Save**.
+        5. Click **Connect to QuickBooks**, pick the firm's company, and approve.
 
-        With the environment setting on sandbox, every QuickBooks page shows a Sandbox
-        company banner. **Disconnect** signs the module out of QuickBooks and keeps the
-        sync history. Connecting a different company is refused until an admin runs
-        **Reset sync** and types RESET.
+        ### Before you connect QuickBooks, choose the start date
+        Records dated before the start date never sync. If you leave it empty, the start date is the day you first connect, so nothing older goes over.
+
+        Ask your accountant which date to use. Usually it's the first day of a month or a year, with older money left to what's already in QuickBooks. On the QuickBooks Sync card on [Administrative > Modules and marketplace](/admin?tab=modules), type it as YYYY-MM-DD in **Records dated before this (YYYY-MM-DD) never sync; empty means the day QuickBooks was first connected**. If QuickBooks already holds invoices or payments from after that date, the sync will add them a second time.
+
+        ### A Sandbox company banner shows on the QuickBooks pages
+        The sync is connected to Intuit's practice company, not to the firm's real books. Nothing you see as synced is in your QuickBooks. New installs start this way.
+
+        To move to the real company:
+
+        1. On [QuickBooks setup](/modules/quickbooks/tabs/setup), click **Disconnect**, so nothing more goes to the practice company.
+        2. Type RESET under **Reset sync** and click the button. This clears the practice records.
+        3. In **Trust bank map** and on the module's card on [Administrative > Modules and marketplace](/admin?tab=modules), replace every account and item id from the practice company with the exact full name in the real one. A reset keeps these, and an old id can point to a wrong account there.
+        4. On the card, set **Which QuickBooks Online API the connection uses** to production, and enter the app's production client ID.
+        5. On QuickBooks setup, save the production client secret and click **Connect to QuickBooks**. Records start posting then, so read **Mapping** right away. Each line should end with "right".
+
+        ### QuickBooks needs to be reconnected
+        Intuit's sign-in runs out from time to time, and it ends if someone removes the app in QuickBooks. The QuickBooks tab then says "Reconnect needed: pushes are paused", and admins get a notification. Admins are also warned 14 days before a sign-in is due to run out.
+
+        Open [QuickBooks setup](/modules/quickbooks/tabs/setup), click **Connect to QuickBooks**, and pick the same company. Nothing is lost. Everything that waited posts once you're connected.
+
+        ### Why QuickBooks won't connect
+        - There's no **Connect to QuickBooks** link: the client ID on the module's card or the **Client secret** on [QuickBooks setup](/modules/quickbooks/tabs/setup) isn't saved yet, or you aren't an admin.
+        - **Connect link expired:** the link works once, for about 10 minutes. Reload the setup tab and click it again.
+        - **Sign-in cancelled:** the approval was declined in QuickBooks. Try again and approve it.
+        - **Not connected:** read the reason under it. Often the client secret is wrong, or it belongs to the practice app instead of the real one.
+        - Intuit complains about the redirect URI: copy the address from the setup tab into the Intuit app again. An earlier version could show a wrong address.
+
+        ### QuickBooks says it's a different company
+        The sync history belongs to one QuickBooks company, so connecting another is refused. Most often someone picked the wrong company at Intuit's sign-in. Click **Connect to QuickBooks** again on [QuickBooks setup](/modules/quickbooks/tabs/setup) and pick the right one.
+
+        If the firm really did move to a new company, an admin types RESET under **Reset sync** and clicks the button, then connects. Reset makes Togavsu forget which records it already sent, and it can't be undone. Don't use it to fix an error in the same company, because records already there may be posted a second time.
+
+        ### Disconnect QuickBooks
+        On [QuickBooks setup](/modules/quickbooks/tabs/setup), an admin clicks **Disconnect**. Togavsu signs out of QuickBooks and stops sending. Nothing in QuickBooks is deleted, and the sync history stays.
+
+        Records you make afterward wait as pending. When you connect the same company again, they post. To stop for good, disconnect first, then disable the module on [Administrative > Modules and marketplace](/admin?tab=modules).
     - id: mapping
       title: Account and item mapping
-      keywords: [accounts, items, mapping, chart of accounts]
+      keywords: [accounts, items, mapping, chart of accounts, account mapping, trust bank account, operating account, iolta account, income account, mapping wrong, not found, create missing accounts, trust liability, quickbooks items, wrong account]
       covers: [/modules/quickbooks/tabs/setup]
       body: |
-        **Where:** Settings on the QuickBooks Sync card under **Administrative > Modules and
-        marketplace**, checked on Home > QuickBooks setup.
+        ### Tell QuickBooks Sync which accounts to use
+        An admin sets this up once, best done with your accountant.
 
-        Each mapping setting holds a QuickBooks account or item Id (all digits) or its exact
-        full name. The setup tab shows what each one resolved to and whether its type fits:
+        1. Open [QuickBooks setup](/modules/quickbooks/tabs/setup). **QuickBooks accounts** and **QuickBooks items** list everything in the company, with an id for each.
+        2. Click **Create missing accounts and items** to add the standard ones that aren't there. It never creates a bank account.
+        3. On the module's card on [Administrative > Modules and marketplace](/admin?tab=modules), type the id or the exact full name of the account or item for each setting. Save.
+        4. Go back to QuickBooks setup and read **Mapping**. Each line should end with "right".
 
-        - Trust bank and operating bank are Bank accounts.
-        - Trust liability is an Other Current Liability account.
-        - Earned from trust is an Income account.
-        - Items are Service or NonInventory items.
+        ### Which kind of QuickBooks account each setting needs
+        These settings are on the QuickBooks Sync card on [Administrative > Modules and marketplace](/admin?tab=modules):
 
-        The setup tab lists every QuickBooks account and item with its Id to copy into the
-        settings. **Create missing accounts and items** adds the default accounts and items
-        that don't exist yet; it never creates a bank account. The **Trust bank map** points
-        each Togavsu trust account at its own QuickBooks bank account.
+        - Operating bank and default trust bank: a Bank account for each. You have to fill in both yourself.
+        - Client trust balances: an Other Current Liability account. It starts as Client Trust Liability.
+        - Trust transfers that pay no invoice: an Income account. It starts as Legal Fee Income.
+        - Invoice lines and write-offs: Service or NonInventory items, such as Legal Services, Flat Fee, and Reimbursed Costs.
+        - Only if expenses post as purchases: a cost account, and the Bank or Credit Card account the firm pays from.
+
+        ### Fix a mapping line that says wrong
+        **Mapping** on [QuickBooks setup](/modules/quickbooks/tabs/setup) shows what each setting points to.
+
+        - "not found" means nothing in QuickBooks has that id or name. Check the spelling, or copy the id from the lists on the same tab. Someone may have renamed the account in QuickBooks. An id keeps working after a rename, so it's the safer choice.
+        - A name with "wrong" beside it is an account of the wrong type, such as an Expense account where a Bank account belongs. Pick another one.
+
+        Fix it on the module's card on [Administrative > Modules and marketplace](/admin?tab=modules). Records that failed because of the mapping try again by themselves.
+
+        ### Point each trust account at its own QuickBooks bank
+        If the firm has more than one trust account, each should post to its own bank account in QuickBooks. On [QuickBooks setup](/modules/quickbooks/tabs/setup), **Trust bank map** lists your Togavsu trust accounts. Beside each, type the id or exact name of the QuickBooks bank account and click **Save**. Leave a box empty to use the default trust bank.
+
+        Do this before the first sync. Entries sent earlier may have gone to the default trust bank.
+    - id: settings
+      title: Choosing how records post
+      keywords: [quickbooks settings, undeposited funds, deposits, operating bank, where payments go, expenses as purchases, client costs advanced, payment method, nightly sync time, retry schedule, alert interval, credit card payments, check payments]
+      covers: [/modules/quickbooks/tabs/setup]
+      body: |
+        ### Choose where client payments land in QuickBooks
+        **Where client payments land in QuickBooks** is on the QuickBooks Sync card on [Administrative > Modules and marketplace](/admin?tab=modules).
+
+        - undeposited_funds, the standard choice, puts each payment in Undeposited Funds. You then group payments into deposits in QuickBooks to match the bank statement.
+        - operating_bank puts each payment straight into the operating bank account. It's less work, but card and ACH payments that reach the bank as one lump won't match one to one.
+
+        A trust transfer that pays an invoice always goes to the operating bank. Payments keep their method, such as Cash, Check, Credit Card, or ACH.
+
+        ### Choose whether expenses post as purchases
+        **Whether expenses also post as purchases** is on the QuickBooks Sync card on [Administrative > Modules and marketplace](/admin?tab=modules).
+
+        - invoice_lines_only, the standard choice: an expense reaches QuickBooks only as a line on the client's invoice. Choose this if you enter the firm's spending in QuickBooks, or if a bank feed brings it in.
+        - purchases: each expense also posts as money the firm spent. You also have to fill in the cost account and the Bank or Credit Card account.
+
+        Don't use purchases along with a bank feed that adds the same spending, or it'll be counted twice.
+
+        ### Change when the nightly QuickBooks check runs
+        **Hour (UTC) the nightly reconcile starts; 8 is 2 or 3 a.m. Central** is on the QuickBooks Sync card on [Administrative > Modules and marketplace](/admin?tab=modules). Pick an hour when nobody is billing. You don't need to change it to sync sooner: click **Sync now** on the [QuickBooks](/modules/quickbooks/tabs/books) tab.
+
+        **How often new exceptions are gathered into one sync problem alert (minutes)** starts at 15. Raise it if you get too many notifications.
     - id: exceptions
       title: Exceptions and retry
-      keywords: [failed, retry, exception, drift]
+      keywords: [failed, retry, exception, exceptions, drift, sync problem, quickbooks error, re-push, acknowledge, skipped, pending, stuck, waiting on, changed in quickbooks, deleted in quickbooks, sync now, totals mismatch, quickbooks sync problem]
       covers: [/modules/quickbooks/tabs/books]
       body: |
-        **Where:** Home > QuickBooks, Exceptions list. Admins and accountants can act.
+        ### Work through QuickBooks exceptions
+        Admins and accountants do this on the [QuickBooks](/modules/quickbooks/tabs/books) tab. It opens on **Exceptions**, the records that need a person.
 
-        - **Failed** items show the QuickBooks fault text and the attempts made. Press
-          **Retry** to send one again. Network faults retry by themselves on the retry
-          schedule before they show here.
-        - **Drift** means someone changed or deleted the entry in QuickBooks. Pick **Re-push**
-          to put Togavsu's version back; if the QuickBooks version should stand,
-          **Acknowledge** keeps it and stays quiet until the Togavsu record changes.
-        - **Sync now** runs the full reconcile at once.
+        1. Read **What happened** and **QuickBooks fault** on the row.
+        2. Fix the cause. It's usually a mapping setting, or a contact with no name.
+        3. Click **Retry** on a failed row. On a drift row, click **Re-push** or **Acknowledge**.
+        4. Reload the page and check that the row is gone.
 
-        New exceptions raise one QuickBooks sync problem notification for admins and
-        accountants per alert interval, emailed unless a person turned email off for it.
+        A row shows the record's kind and a long id, not an invoice number. To see which client it is, open the QuickBooks tab on the matter you suspect.
+
+        ### What each QuickBooks state means
+        - **Pending**: on its way. "Waiting on customer" or "waiting on invoice" means another record has to post first.
+        - **Synced**: it's in QuickBooks.
+        - **Skipped**: it isn't meant to post. The reason is on the row, such as a date before the sync start date, a zero amount, or an invoice voided before it synced. Nothing to do.
+        - "failed": QuickBooks refused it, or the retries ran out.
+        - "drift": someone changed or deleted it in QuickBooks.
+        - "acknowledged": someone decided the QuickBooks version stands.
+
+        The links under **Show** on the [QuickBooks](/modules/quickbooks/tabs/books) tab list exceptions, pending, synced, and skipped rows.
+
+        ### Someone changed or deleted a record in QuickBooks
+        The nightly check on the [QuickBooks](/modules/quickbooks/tabs/books) tab marks it as drift. Togavsu won't undo the change by itself. Ask who made it and why, then pick one:
+
+        - **Re-push** puts Togavsu's version back. If the entry was deleted in QuickBooks, it's created again.
+        - **Acknowledge** keeps the QuickBooks version. The row stays quiet until the record changes in Togavsu.
+
+        If the change was right, make it in Togavsu too, so that the two agree. Customer records never show as drift. If you change a customer's name, billing address, email, or phone in QuickBooks, the next change to that contact in Togavsu writes over it.
+
+        ### Why a record failed to reach QuickBooks
+        - "mapping_invalid": an account or item setting is missing or the wrong type. Fix it, and the record tries again by itself.
+        - "no_name": the client's contact has no name. Add one, then click **Retry**.
+        - "totals_mismatch": the invoice's lines don't add up to its total. Open the invoice in Togavsu and check it.
+        - "The QuickBooks company has no Undeposited Funds account": change where payments land on the module's card.
+        - Anything under **QuickBooks fault** is QuickBooks' own message, such as a closed accounting period. Fix that in QuickBooks, then click **Retry**.
+
+        Lost connections retry by themselves, for about 8 hours in all, before the row shows on the [QuickBooks](/modules/quickbooks/tabs/books) tab.
+
+        ### An invoice is synced but still listed as an exception
+        The row says "paid_without_payments". Togavsu shows more paid on the invoice than the payments it has on record, so QuickBooks will show a balance that Togavsu doesn't. It can happen with an invoice that was already paid when it was brought over from another system.
+
+        There's no button for it. Your accountant can enter the missing payment in QuickBooks. The other records on the [QuickBooks](/modules/quickbooks/tabs/books) tab aren't affected.
+
+        ### Check everything against QuickBooks right now
+        Click **Sync now** on the [QuickBooks](/modules/quickbooks/tabs/books) tab. It runs the same full check as the nightly one, posts what was missed, and finds changes made in QuickBooks. When it's done, the page says how many records it went through.
+
+        If it says pushes wait until QuickBooks is connected, an admin has to connect on the QuickBooks setup tab first.
+
+        ### Stop or change QuickBooks sync problem emails
+        Admins and accountants get one notification for each batch of new problems, in the app and by email. To turn the email off for yourself, open [My settings](/me/settings) and change it for QuickBooks sync problem. Leave the one in the app on, so that you still see it.
+
+        An admin can change how often batches go out on the module's card on [Administrative > Modules and marketplace](/admin?tab=modules).
     - id: trust
       title: How trust money posts
-      keywords: [trust, iolta, liability, transfer]
+      keywords: [trust, iolta, liability, transfer, trust deposit, trust journal entry, client trust liability, earned fees, trust to operating, reconcile trust, trust bank, three-way reconciliation, retainer, trust balance in quickbooks]
       covers: [/modules/quickbooks/tabs/books, /modules/quickbooks/tabs/matter]
       body: |
-        Every trust ledger entry posts as a journal entry. Only a transfer to operating
-        that pays no invoice reaches an income account:
+        ### How trust deposits and withdrawals post to QuickBooks
+        Every trust ledger entry posts as a journal entry in the client's name, so trust money never looks like income:
 
-        - **Deposit:** debit the trust bank, credit client trust liability for the client.
-        - **Withdrawal or refund:** debit client trust liability, credit the trust bank.
-        - **Adjustment:** positive like a deposit, negative like a withdrawal.
-        - **Transfer to operating that pays an invoice:** the trust side posts as above, and
-          the operating side posts as a payment to the operating bank applied to the
-          invoice.
-        - **Transfer to operating that pays no invoice:** four lines, adding a debit to the
-          operating bank and a credit to the earned-from-trust income account.
-        - **Reversal:** the original journal entry with every debit and credit swapped.
+        - Deposit: debit the trust bank, credit client trust liability.
+        - Withdrawal or refund: debit client trust liability, credit the trust bank.
+        - Adjustment: a positive one posts like a deposit, a negative one like a withdrawal.
+        - Reversal: the original entry with every debit and credit swapped.
 
-        A trust payment is never posted on its own; its ledger entry posts instead. The
-        nightly reconcile compares each trust account in QuickBooks with the ledger and
-        flags any entry that differs.
-        The matter screen's QuickBooks tab (Matter > QuickBooks) shows each record's state.
+        You can see each entry's state on the matter's **QuickBooks** tab.
+
+        ### How a trust transfer to operating posts to QuickBooks
+        - When it pays an invoice: a journal entry takes the money out of trust, and a payment to the operating bank is applied to the invoice in QuickBooks.
+        - When it pays no invoice: one journal entry with four lines. It takes the money out of trust, adds it to the operating bank, and credits the earned-from-trust income account.
+
+        The second kind is the only trust entry that reaches an income account. If you move money for a bill, pick the invoice in Togavsu when you make the transfer, so that the payment lands on it. Check either one on the matter's **QuickBooks** tab.
+
+        ### Why a trust payment isn't listed by itself
+        A payment made from trust is two things in Togavsu: the payment on the invoice and the entry in the trust ledger. Only the ledger entry posts, because posting both would count the money twice. The payment's row on the [QuickBooks](/modules/quickbooks/tabs/books) tab is skipped, with "posted from trust ledger entry" as the reason. Look for the trust entry instead.
+
+        ### Trust balances in QuickBooks don't match Togavsu
+        The nightly check compares each trust account in QuickBooks with the trust ledger and flags any entry that differs. Look at the exceptions on the [QuickBooks](/modules/quickbooks/tabs/books) tab first. Then check these:
+
+        - Trust money held before the sync start date wasn't sent. Your accountant enters it in QuickBooks once, as an opening balance.
+        - Someone entered a trust deposit straight into QuickBooks. Togavsu doesn't read it, so enter it in Togavsu and delete the one in QuickBooks.
+        - Two trust accounts post to one bank. An admin checks **Trust bank map** on the QuickBooks setup tab.
+
+        Do your trust reconciliation in Togavsu, where the client ledgers are.
     - id: agents
       title: Agent endpoints
       keywords: [api, agent, openapi]
