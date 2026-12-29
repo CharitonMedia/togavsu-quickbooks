@@ -201,9 +201,11 @@ help:
 
         To move to the real company:
 
-        1. On [QuickBooks setup](/modules/quickbooks/tabs/setup), type RESET under **Reset sync** and click the button. This clears the practice records.
-        2. On the module's card on [Administrative > Modules and marketplace](/admin?tab=modules), set **Which QuickBooks Online API the connection uses** to production, and enter the app's production client ID.
-        3. On QuickBooks setup, save the production client secret and click **Connect to QuickBooks**.
+        1. On [QuickBooks setup](/modules/quickbooks/tabs/setup), click **Disconnect**, so nothing more goes to the practice company.
+        2. Type RESET under **Reset sync** and click the button. This clears the practice records.
+        3. In **Trust bank map** and on the module's card on [Administrative > Modules and marketplace](/admin?tab=modules), replace every account and item id from the practice company with the exact full name in the real one. A reset keeps these, and an old id can point to a wrong account there.
+        4. On the card, set **Which QuickBooks Online API the connection uses** to production, and enter the app's production client ID.
+        5. On QuickBooks setup, save the production client secret and click **Connect to QuickBooks**. Records start posting then, so read **Mapping** right away. Each line should end with "right".
 
         ### QuickBooks needs to be reconnected
         Intuit's sign-in runs out from time to time, and it ends if someone removes the app in QuickBooks. The QuickBooks tab then says "Reconnect needed: pushes are paused", and admins get a notification. Admins are also warned 14 days before a sign-in is due to run out.
