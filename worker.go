@@ -92,6 +92,24 @@ func (s *Server) newPass(ctx context.Context, chart bool) (*pass, error) {
 // localDate is a timestamp's date in the firm's time zone.
 func (p *pass) localDate(t time.Time) string { return t.In(p.tz).Format(time.DateOnly) }
 
+// paymentDate is the day the payment was received, as the core records it. A payment the
+// core has no received date for uses the day it was recorded.
+func (p *pass) paymentDate(x Payment) string {
+	if x.ReceivedOn != "" {
+		return x.ReceivedOn
+	}
+	return p.localDate(x.CreatedAt)
+}
+
+// trustDate is the day on the check or deposit slip. An entry without one uses the day it
+// was posted, which is also what the core's trust reports do.
+func (p *pass) trustDate(x TrustEntry) string {
+	if x.EffectiveOn != "" {
+		return x.EffectiveOn
+	}
+	return p.localDate(x.CreatedAt)
+}
+
 // mapSpec is one mapping setting: what it may resolve to and which rows need it.
 type mapSpec struct {
 	key, label string
@@ -907,7 +925,7 @@ func (p *pass) pushPayment(ctx context.Context, r *Row, pm Payment) error {
 	if pm.AmountCents <= zero64 {
 		return &skipErr{reason: "zero amount"}
 	}
-	date := p.localDate(pm.CreatedAt)
+	date := p.paymentDate(pm)
 	if p.beforeStart(date) {
 		return &skipErr{reason: p.startReason()}
 	}
@@ -1043,7 +1061,7 @@ func (p *pass) pushTrust(ctx context.Context, r *Row) error {
 	if e.AmountCents == zero64 {
 		return &skipErr{reason: "zero amount"}
 	}
-	date := p.localDate(e.CreatedAt)
+	date := p.trustDate(e)
 	if p.beforeStart(date) {
 		return &skipErr{reason: p.startReason()}
 	}

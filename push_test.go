@@ -101,6 +101,49 @@ func TestMODQBO07DraftAndBeforeStart(t *testing.T) {
 	}
 }
 
+// TestBooksDateIsTheDayMoneyMoved: money entered or imported after the fact posts on the
+// day the core says it moved, and money that moved before the start date never posts, even
+// though the core only recorded it today. A record with no such date keeps its recorded day.
+func TestBooksDateIsTheDayMoneyMoved(t *testing.T) {
+	e := newEnv(t)
+	pay := func(on string) string {
+		return e.core.RecordPayment(fakecore.PaymentInput{MatterID: e.matter, AmountCents: 12500, ReceivedOn: on})
+	}
+	entry := func(on string) string {
+		id := e.core.PostTrust(e.matter, e.trust, "deposit", 40000, "Retainer")
+		e.core.DateTrust(id, on)
+		return id
+	}
+	latePay, oldPay, undatedPay := pay("2026-01-15"), pay("2025-12-31"), pay("")
+	lateEntry, oldEntry, undatedEntry := entry("2026-01-20"), entry("2025-12-31"), entry("")
+	e.tick()
+	recorded := e.clock.Now().In(time.FixedZone("CST", -6*60*60)).Format(time.DateOnly)
+	for id, want := range map[string]string{latePay: "2026-01-15", undatedPay: recorded} {
+		r := e.paymentRow(id)
+		if r.State != "synced" {
+			t.Fatalf("payment %+v", r)
+		}
+		if got := e.qb.Get(realmA, qbo.KindPayment, r.QBOID).(*qbo.Payment).TxnDate; got != want {
+			t.Fatalf("payment dated %s in QuickBooks, want %s", got, want)
+		}
+	}
+	for id, want := range map[string]string{lateEntry: "2026-01-20", undatedEntry: recorded} {
+		r := e.trustRow(id)
+		if r.State != "synced" {
+			t.Fatalf("entry %+v", r)
+		}
+		if got := journal(t, e.qb.Get(realmA, qbo.KindJournalEntry, r.QBOID)).TxnDate; got != want {
+			t.Fatalf("entry dated %s in QuickBooks, want %s", got, want)
+		}
+	}
+	if r := e.paymentRow(oldPay); r.State != "skipped" || !strings.Contains(r.SkipReason, "start date 2026-01-01") {
+		t.Fatalf("payment from before the start date %+v", r)
+	}
+	if r := e.trustRow(oldEntry); r.State != "skipped" || !strings.Contains(r.SkipReason, "start date 2026-01-01") {
+		t.Fatalf("entry from before the start date %+v", r)
+	}
+}
+
 func TestMODQBO09TrustPaymentSkipped(t *testing.T) {
 	e := newEnv(t)
 	pid := e.core.RecordPayment(fakecore.PaymentInput{MatterID: e.matter, AmountCents: 80000, Destination: "trust", TrustAccountID: e.trust})

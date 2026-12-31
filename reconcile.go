@@ -58,7 +58,7 @@ func (s *Server) fullRead(ctx context.Context, p *pass, q url.Values) (*seen, er
 	}
 	for _, x := range pays {
 		sn.all[tPayment][x.ID] = true
-		if !p.beforeStart(p.localDate(x.CreatedAt)) && x.Status != "pending" && x.Status != "failed" {
+		if !p.beforeStart(p.paymentDate(x)) && x.Status != "pending" && x.Status != "failed" {
 			sn.scope[tPayment][x.ID] = true
 		}
 	}
@@ -68,7 +68,7 @@ func (s *Server) fullRead(ctx context.Context, p *pass, q url.Values) (*seen, er
 	}
 	for _, x := range ents {
 		sn.all[tTrust][x.ID] = true
-		if !p.beforeStart(p.localDate(x.CreatedAt)) {
+		if !p.beforeStart(p.trustDate(x)) {
 			sn.scope[tTrust][x.ID] = true
 		}
 	}

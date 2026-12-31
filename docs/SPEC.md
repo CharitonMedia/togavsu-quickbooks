@@ -180,7 +180,7 @@ Indexes: `(state, next_attempt_at)` on each sync table; `(at)` and each foreign 
 
 ## 5. Mapping
 
-Dates: an invoice uses `issued_on`, an expense `incurred_on`; a payment and a trust entry use `created_at` converted to the firm's time zone from `GET /api/v1/books/profile`. Every QBO entity the module creates carries `PrivateNote` (Customer: `Notes`) of the form `Togavsu invoice 0190f3c2-...` so the accountant can trace it. Amounts are integer cents in Togavsu and two-decimal values in QBO; the module converts exactly and never rounds a sum. All calls pin `minorversion=75`. No sales tax: items are non-taxable and no tax detail is sent. The module never calls an Intuit send or email operation; invoices carry `EmailStatus NotSet` and `AllowOnlinePayment false`, so QBO never contacts a client.
+Dates: an invoice uses `issued_on`, an expense `incurred_on`; a payment uses `received_on` and a trust entry `effective_on`, so a record entered or imported after the fact posts on the day the money moved. When the core has no such date, they use `created_at` converted to the firm's time zone from `GET /api/v1/books/profile`. Every QBO entity the module creates carries `PrivateNote` (Customer: `Notes`) of the form `Togavsu invoice 0190f3c2-...` so the accountant can trace it. Amounts are integer cents in Togavsu and two-decimal values in QBO; the module converts exactly and never rounds a sum. All calls pin `minorversion=75`. No sales tax: items are non-taxable and no tax detail is sent. The module never calls an Intuit send or email operation; invoices carry `EmailStatus NotSet` and `AllowOnlinePayment false`, so QBO never contacts a client.
 
 | Togavsu record | When it pushes | QBO entity | Fields |
 | --- | --- | --- | --- |

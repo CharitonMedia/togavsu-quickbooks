@@ -151,6 +151,7 @@ type Payment struct {
 	InvoiceID       *string   `json:"invoice_id"`
 	TrustAccountID  *string   `json:"trust_account_id"`
 	TrustEntryID    *string   `json:"trust_entry_id"`
+	ReceivedOn      string    `json:"received_on"`
 	RefundedCents   int64     `json:"refunded_cents"`
 	Included        Included  `json:"included"`
 }
@@ -174,6 +175,7 @@ type TrustEntry struct {
 	AmountCents     int64     `json:"amount_cents"`
 	Method          string    `json:"method"`
 	Description     string    `json:"description"`
+	EffectiveOn     string    `json:"effective_on"`
 	ReversesEntryID *string   `json:"reverses_entry_id"`
 }
 

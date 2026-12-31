@@ -405,14 +405,14 @@ func (s *Server) bookLines(ctx context.Context, v Viewer, p *pass, sn *seen, row
 		return nil, 0, 0, err
 	}
 	for _, x := range pays {
-		add(tPayment, x.ID, p.localDate(x.CreatedAt), paymentLabel(x), paymentCents(x))
+		add(tPayment, x.ID, p.paymentDate(x), paymentLabel(x), paymentCents(x))
 	}
 	ents, err := listAll[TrustEntry](ctx, s.core, "/api/v1/trust-ledger", vals(), v.Token)
 	if err != nil {
 		return nil, 0, 0, err
 	}
 	for _, x := range ents {
-		add(tTrust, x.ID, p.localDate(x.CreatedAt), "Trust "+strings.ReplaceAll(x.EntryType, "_", " "), x.Signed())
+		add(tTrust, x.ID, p.trustDate(x), "Trust "+strings.ReplaceAll(x.EntryType, "_", " "), x.Signed())
 	}
 	exps, err := listAll[Expense](ctx, s.core, "/api/v1/expenses", vals(), v.Token)
 	if err != nil {

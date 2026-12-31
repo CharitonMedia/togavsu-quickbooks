@@ -339,6 +339,7 @@ type PaymentInput struct {
 	AmountCents                            int64
 	Destination                            string // operating (default) or trust
 	TrustAccountID                         string
+	ReceivedOn                             string // blank: the core has no received date
 	Pending                                bool
 }
 
@@ -348,7 +349,7 @@ func (c *Core) RecordPayment(in PaymentInput) string {
 	c.mu.Lock()
 	id := c.newID()
 	p := &quickbooks.Payment{ID: id, CreatedAt: c.Now().UTC(), ContactID: c.clientOf(in.MatterID), MatterID: in.MatterID,
-		AmountCents: in.AmountCents, Destination: in.Destination, Method: in.Method, ReferenceNumber: in.Reference, Status: "completed"}
+		AmountCents: in.AmountCents, Destination: in.Destination, Method: in.Method, ReferenceNumber: in.Reference, ReceivedOn: in.ReceivedOn, Status: "completed"}
 	if p.Destination == "" {
 		p.Destination = "operating"
 	}
@@ -433,6 +434,13 @@ func (c *Core) PostTrust(matterID, acct, kind string, cents int64, desc string) 
 	c.mu.Unlock()
 	c.emit("trust.entry_posted", "trust_entry", id, matterID)
 	return id
+}
+
+// DateTrust sets an entry's effective date, as a check dated before it was entered has.
+func (c *Core) DateTrust(entryID, on string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entries[entryID].EffectiveOn = on
 }
 
 // Reverse posts the reversal of an entry.
