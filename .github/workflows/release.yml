@@ -1,4 +1,4 @@
-# Pinned to Togavsu core commit 2f24cdaa09976fb055f6b8c95b915faf14a85cbb (main, Dec 26 2026).
+# Pinned to Togavsu core commit de72a127781efdb2f3f6f4545952775ebec7f4ef (main, Jan 1 2027).
 name: Release
 
 on:
@@ -34,11 +34,11 @@ permissions:
 
 jobs:
   release:
-    uses: CharitonMedia/togavsu/.github/workflows/module-release.yml@2f24cdaa09976fb055f6b8c95b915faf14a85cbb
+    uses: CharitonMedia/togavsu/.github/workflows/module-release.yml@de72a127781efdb2f3f6f4545952775ebec7f4ef
     with:
       operation: ${{ github.event_name == 'push' && 'publish' || inputs.operation }}
       tag: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
       digest: ${{ inputs.digest || '' }}
       signature: ${{ inputs.signature || '' }}
       payload: ${{ inputs.payload || '' }}
-      core_ref: 2f24cdaa09976fb055f6b8c95b915faf14a85cbb
+      core_ref: de72a127781efdb2f3f6f4545952775ebec7f4ef
